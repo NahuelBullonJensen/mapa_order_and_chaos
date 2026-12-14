@@ -4,6 +4,30 @@ Este archivo documenta cada paso y funcionalidad agregada en la evolución del v
 
 ---
 
+## Iteración 3 — Grillas jerárquicas superpuestas de metateselas (Niveles 1 a 4)
+
+### Objetivo
+Agregar capas superpuestas activables/desactivables con las líneas rectas de las grillas que forman las metateselas de niveles superiores (`T₁..F₁`, `T₂..F₂`, `T₃..F₃`, `T₄..F₄`), diferenciadas por color y con un aumento progresivo de grosor del **+15% por nivel**.
+
+### Qué se agregó
+1. **Extracción jerárquica completa en `HatEngine`**:
+   - Etiquetado de cada nodo `MetaTile` con su nivel jerárquico (`metaLevel: 0..5`) y familia (`metaKind: 'H'|'T'|'P'|'F'`).
+   - Registro en `getLevelData()` de todas las instancias de metateselas organizadas por nivel (`metasByLevel[0..4]`), con sus vértices transformados, *bounding boxes* y rangos de visibilidad (`minTileIndex`, `maxTileIndex`) sincronizados con el crecimiento incremental de teselas.
+   - Ampliación de `MAX_LEVEL` a **Nivel 5 (`54.289` teselas)** y ajuste de `camera.minScale` (`0.25`) para poder visualizar la grilla completa de 10 metateselas de Nivel 4 (`3×H₄, 1×T₄, 3×P₄, 3×F₄`).
+2. **Renderizado de grillas superpuestas con progresión +15% en `CanvasRenderer`**:
+   - Colores por nivel de grilla:
+     - **Nivel 1 (`T₁, H₁, P₁, F₁`)**: **Magenta** (`#ff2ec4`) — grosor `1.15×`.
+     - **Nivel 2 (`T₂, H₂, P₂, F₂`)**: **Cian** (`#00e5ff`) — grosor `1.32×` (`1.15²`).
+     - **Nivel 3 (`T₃, H₃, P₃, F₃`)**: **Verde** (`#22e55c`) — grosor `1.52×` (`1.15³`).
+     - **Nivel 4 (`T₄, H₄, P₄, F₄`)**: **Amarillo** (`#ffe600`) — grosor `1.75×` (`1.15⁴`).
+   - Dibujado en orden ascendente de nivel (`0 → 1 → 2 → 3 → 4`) con halo oscuro sutil detrás de cada línea para garantizar legibilidad sobre cualquier color de tesela.
+3. **Controles interactivos de grillas en el panel izquierdo**:
+   - Checkboxes independientes para activar/desactivar cada nivel (`Nivel 0` a `Nivel 4`), mostrando muestra de color, grosor relativo y contador en vivo de metateselas completas visibles en ese nivel.
+   - Botones rápidos **Todas** y **Ninguna** para alternar todas las grillas de una sola vez.
+   - Vista inicial en **Nivel 2 completo (`169` teselas)** para apreciar de inmediato las grillas superpuestas de Nivel 0, Nivel 1 (magenta) y Nivel 2 (cian).
+
+---
+
 ## Iteración 2 — Referencias visuales y colores de metateselas base (`H₀`, `T₀`, `F₀`, `P₀`)
 
 ### Objetivo

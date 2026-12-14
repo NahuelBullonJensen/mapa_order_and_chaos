@@ -34,7 +34,23 @@ El teselado se descompone en cuatro clústeres o metateselas de nivel base:
 | **`F₀`** | 2 teselas (pentágono base) | Marrón (`#8b5a2b`) |
 | **`P₀`** | 2 teselas (paralelogramo base) | Dorado (`#e0a922`) |
 
-Desde el panel izquierdo se puede alternar entre el modo **Colores H₀ T₀ F₀ P₀** y el modo **Blanco clásico** (Iteración 1), así como activar o desactivar los **contornos** y las **etiquetas** de las metateselas base sobre el lienzo. Desde el panel derecho de **Referencias** se muestran miniaturas geométricas reales de cada metatesela con su conteo de teselas en vivo y resaltado interactivo por *hover* o clic.
+Desde el panel izquierdo se puede alternar entre el modo **Colores H₀ T₀ F₀ P₀** y el modo **Blanco clásico** (Iteración 1), activar o desactivar las **etiquetas** de las metateselas base y controlar individualmente las **grillas superpuestas** de cada nivel de metateselas. Desde el panel derecho de **Referencias** se muestran miniaturas geométricas reales de cada metatesela base con su conteo de teselas en vivo y resaltado interactivo por *hover* o clic.
+
+---
+
+## Grillas superpuestas de metateselas (Niveles 0 a 4)
+
+Cada nivel jerárquico de metateselas puede activarse o desactivarse de manera independiente desde el panel izquierdo (con atajos **Todas** / **Ninguna**). El grosor de línea crece **+15% por nivel** (`factor = 1.15^nivel`) y se dibuja en orden ascendente para mantener la jerarquía visual clara:
+
+| Grilla | Metateselas | Color | Grosor relativo |
+| :--- | :--- | :--- | :--- |
+| **Nivel 0** | `H₀, T₀, P₀, F₀` | Por tipo base | `1.00×` |
+| **Nivel 1** | `H₁, T₁, P₁, F₁` | Magenta (`#ff2ec4`) | `1.15×` |
+| **Nivel 2** | `H₂, T₂, P₂, F₂` | Cian (`#00e5ff`) | `1.32×` (`1.15²`) |
+| **Nivel 3** | `H₃, T₃, P₃, F₃` | Verde (`#22e55c`) | `1.52×` (`1.15³`) |
+| **Nivel 4** | `H₄, T₄, P₄, F₄` | Amarillo (`#ffe600`) | `1.75×` (`1.15⁴`) |
+
+Para poder explorar las grillas completas de los cuatro niveles superiores, el motor soporta generaciones hasta **Nivel 5 (`54.289` teselas)**, donde la grilla de Nivel 4 despliega los 10 polígonos completos (`3×H₄, 1×T₄, 3×P₄, 3×F₄`).
 
 ---
 
@@ -48,11 +64,12 @@ Aunque toda la aplicación reside en un único archivo HTML sin dependencias ext
 2. **`HatEngine`**:
    - Implementación del sistema jerárquico de sustitución de cuatro metateselas **H, T, P, F**.
    - Construcción del parche de 29 metateselas (`constructPatch`) y extracción de las nuevas superteselas (`constructMetatiles`) para generar niveles de sustitución bajo demanda con caché:
-     - **Nivel 0**: 4 teselas (clúster base `H`)
-     - **Nivel 1**: 25 teselas
-     - **Nivel 2**: 169 teselas
-     - **Nivel 3**: 1.156 teselas
-     - **Nivel 4**: 7.921 teselas
+     - **Nivel 0**: 4 teselas (clúster base `H₀`)
+     - **Nivel 1**: 25 teselas (`10` metateselas de Niv. 0, `1` de Niv. 1)
+     - **Nivel 2**: 169 teselas (`64` de Niv. 0, `10` de Niv. 1, `1` de Niv. 2)
+     - **Nivel 3**: 1.156 teselas (`442` de Niv. 0, `64` de Niv. 1, `10` de Niv. 2, `1` de Niv. 3)
+     - **Nivel 4**: 7.921 teselas (`3.025` de Niv. 0, `442` de Niv. 1, `64` de Niv. 2, `10` de Niv. 3, `1` de Niv. 4)
+     - **Nivel 5**: 54.289 teselas (`20.737` de Niv. 0, `3.025` de Niv. 1, `442` de Niv. 2, `64` de Niv. 3, `10` de Niv. 4)
    - Aplanamiento de vértices en coordenadas de mundo (`Float64Array`), cálculo de *bounding boxes* por tesela y ordenamiento radial desde el centro para permitir aumentar la cantidad de teselas de forma continua y orgánica sin huecos.
    - Cada tesela conserva metadatos (`id`, `label`, `isReflected`, `matrix`, `centroid`) pensados para futuras iteraciones (coloreado por tipo, inspección, capas de superteselas, animaciones, etc.).
 3. **`ViewportCamera`**:
@@ -73,6 +90,7 @@ El detalle paso a paso de cada iteración se mantiene en [CHANGELOG.md](CHANGELO
 
 - **Iteración 1**: Base interactiva en un solo HTML con interfaz oscura, motor de sustitución H-T-P-F exacto (hasta 7.921 teselas), crecimiento incremental desde el centro, teselas blancas con bordes negros, pan y zoom.
 - **Iteración 2**: Paleta de colores por metatesela base (`T₀` blanco, `H₀` antitesela azul + 3 grises, `F₀` marrón, `P₀` dorado), panel interactivo de referencias con miniaturas geométricas reales y conteos en vivo, resaltado por familia, y contornos/etiquetas de metateselas `H₀, T₀, F₀, P₀` sobre el teselado.
+- **Iteración 3**: Grillas superpuestas activables/desactivables por nivel de metatesela (`T₁..F₁` magenta, `T₂..F₂` cian, `T₃..F₃` verde, `T₄..F₄` amarillo) con progresión de grosor +15% por nivel (`1.15^n`) y soporte hasta Generación 5 (`54.289` teselas).
 
 ---
 
