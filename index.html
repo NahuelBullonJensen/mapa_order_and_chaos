@@ -237,7 +237,8 @@
 
     /* Inputs y selects del constructor de reglas */
     select,
-    input[type="text"] {
+    input[type="text"],
+    input[type="number"] {
       width: 100%;
       background: var(--input-bg);
       color: var(--text-primary);
@@ -252,7 +253,8 @@
     }
 
     select:focus,
-    input[type="text"]:focus {
+    input[type="text"]:focus,
+    input[type="number"]:focus {
       border-color: rgba(255, 255, 255, 0.38);
     }
 
@@ -587,6 +589,38 @@
       background: rgba(255, 255, 255, 0.08);
       font-size: 11px;
       font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .rule-layer-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: var(--text-primary);
+      font-size: 10.5px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .rules-order-hint {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .layer-input-row {
+      display: grid;
+      grid-template-columns: 82px 1fr;
+      gap: 8px;
+      align-items: center;
     }
 
     .rule-meta-row {
@@ -803,7 +837,7 @@
         <h1>The Hat</h1>
         <p>Teselado aperiódico (monotesela)</p>
       </div>
-      <span class="badge">Iteración 4</span>
+      <span class="badge">Iteración 5</span>
     </div>
 
     <div class="divider"></div>
@@ -1041,6 +1075,22 @@
               maxlength="36"
             />
             <input type="color" id="ruleTextColor" value="#ffffff" title="Color del texto" />
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">Capa (orden de superposición)</span>
+          <div class="layer-input-row">
+            <input
+              type="number"
+              id="ruleLayer"
+              min="1"
+              max="99"
+              step="1"
+              value="1"
+              aria-label="Número de capa"
+            />
+            <span class="metric-sub">Mayor número = arriba (se dibuja última)</span>
           </div>
         </div>
 
@@ -1880,11 +1930,24 @@
         return Number.isFinite(maxS) ? maxS * padding : 0;
       }
 
+      function sortForRendering(rules) {
+        // Menor capa primero -> mayor capa última (queda arriba de todo).
+        // En empate de capa, menor zOrder primero y mayor zOrder arriba.
+        return rules.slice().sort((a, b) => (a.layer - b.layer) || (a.zOrder - b.zOrder));
+      }
+
+      function sortForUI(rules) {
+        // En la lista: arriba = capa más alta (se dibuja última).
+        return sortForRendering(rules).reverse();
+      }
+
       return {
         matches,
         getMatchingMetas,
         getMinGenerationForRule,
-        computeMaxWorldFontSize
+        computeMaxWorldFontSize,
+        sortForRendering,
+        sortForUI
       };
     })();
 
@@ -2063,50 +2126,11 @@
           if (drawTileStroke) ctx.stroke();
         }
 
-        // 3) Capas de color superpuestas por Reglas de Selección (Iteración 4)
-        const ruleRenderQueue = [];
-        for (let rIdx = 0; rIdx < selectionRules.length; ++rIdx) {
-          const rule = selectionRules[rIdx];
-          if (!rule.enabled) continue;
-          const allMatches = RuleEngine.getMatchingMetas(rule, levelData, count);
-          if (allMatches.length === 0) continue;
-
-          const visibleMatches = [];
-          for (let i = 0; i < allMatches.length; ++i) {
-            const m = allMatches[i];
-            if (
-              m.maxX < viewMinX || m.minX > viewMaxX ||
-              m.maxY < viewMinY || m.minY > viewMaxY
-            ) {
-              continue;
-            }
-            visibleMatches.push(m);
-          }
-
-          if (visibleMatches.length === 0) continue;
-          ruleRenderQueue.push({ rule, visibleMatches });
-
-          if (rule.fillOpacity > 0) {
-            ctx.save();
-            ctx.globalAlpha = rule.fillOpacity;
-            ctx.fillStyle = rule.fillColor;
-            this.drawPolyListPath(ctx, visibleMatches);
-            ctx.fill();
-
-            // Borde sutil de la selección para delimitarla con nitidez
-            ctx.globalAlpha = Math.min(1, rule.fillOpacity + 0.25);
-            ctx.strokeStyle = rule.fillColor;
-            ctx.lineWidth = Math.max(1.2, 2.0) / camera.scale;
-            ctx.stroke();
-            ctx.restore();
-          }
-        }
-
         // Grosor base de grilla (+15% por nivel: 1.15^lv)
         const baseGridPx = Math.max(1.5, Math.min(2.8, camera.scale * 0.08 + 1.1));
         const growth = PALETTE.GRID_THICKNESS_GROWTH;
 
-        // 4) Grilla Nivel 0 (metateselas base H0, T0, F0, P0)
+        // 3) Grilla Nivel 0 (metateselas base H0, T0, F0, P0)
         const visibleCompleteBaseMetas = [];
         if (gridVisible[0] || showMetaLabels) {
           for (let i = 0; i < baseMetas.length; ++i) {
@@ -2156,7 +2180,7 @@
           }
         }
 
-        // 5) Grillas superpuestas de Niveles 1, 2, 3 y 4 (+15% grosor por nivel)
+        // 4) Grillas superpuestas de Niveles 1, 2, 3 y 4 (+15% grosor por nivel)
         for (let lv = 1; lv <= HatEngine.MAX_GRID_LEVEL; ++lv) {
           if (!gridVisible[lv]) continue;
           const metas = metasByLevel[lv];
@@ -2197,6 +2221,93 @@
 
         ctx.restore();
 
+        // 5) Reglas de Selección en orden estricto de capas (Iteración 5):
+        //    Cada regla se dibuja completa (color + contorno + texto) de menor a mayor capa,
+        //    garantizando que una capa superior tape por completo color y texto de capas inferiores.
+        const orderedRules = RuleEngine.sortForRendering(selectionRules);
+        const REF_SIZE = 100;
+        const UNIT_HEIGHT = 0.84;
+
+        for (let rIdx = 0; rIdx < orderedRules.length; ++rIdx) {
+          const rule = orderedRules[rIdx];
+          if (!rule.enabled) continue;
+          const allMatches = RuleEngine.getMatchingMetas(rule, levelData, count);
+          if (allMatches.length === 0) continue;
+
+          const visibleMatches = [];
+          for (let i = 0; i < allMatches.length; ++i) {
+            const m = allMatches[i];
+            if (
+              m.maxX < viewMinX || m.minX > viewMaxX ||
+              m.maxY < viewMinY || m.minY > viewMaxY
+            ) {
+              continue;
+            }
+            visibleMatches.push(m);
+          }
+          if (visibleMatches.length === 0) continue;
+
+          // 5a) Relleno y contorno de la regla en coordenadas de mundo
+          if (rule.fillOpacity > 0) {
+            ctx.save();
+            ctx.translate(w * 0.5, h * 0.5);
+            ctx.scale(camera.scale, -camera.scale);
+            ctx.translate(-camera.x, -camera.y);
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+
+            ctx.globalAlpha = rule.fillOpacity;
+            ctx.fillStyle = rule.fillColor;
+            this.drawPolyListPath(ctx, visibleMatches);
+            ctx.fill();
+
+            // Si la grilla del nivel de esta regla está activa, preservamos su color de contorno encima
+            const lv = rule.targetLevel;
+            const hasLevelGrid = gridVisible[lv] && lv >= 1;
+            const borderPx = hasLevelGrid
+              ? baseGridPx * Math.pow(growth, lv)
+              : Math.max(1.4, 2.0);
+            ctx.globalAlpha = hasLevelGrid ? 0.96 : Math.min(1, rule.fillOpacity + 0.25);
+            ctx.strokeStyle = hasLevelGrid ? PALETTE.gridLevelColor[lv] : rule.fillColor;
+            ctx.lineWidth = borderPx / camera.scale;
+            ctx.stroke();
+
+            ctx.restore();
+          }
+
+          // 5b) Texto en MAYÚSCULA IMPRENTA de esta capa (en coordenadas de pantalla)
+          const text = rule.labelText;
+          if (text) {
+            ctx.save();
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.lineJoin = 'round';
+
+            ctx.font = `700 ${REF_SIZE}px ${this.labelFontFamily}`;
+            const unitW = Math.max(ctx.measureText(text).width / REF_SIZE, 0.35);
+
+            for (let i = 0; i < visibleMatches.length; ++i) {
+              const m = visibleMatches[i];
+              const maxWorldFont = RuleEngine.computeMaxWorldFontSize(m, unitW, UNIT_HEIGHT, 0.86);
+              const fontSizePx = maxWorldFont * camera.scale;
+              if (fontSizePx < 4.5) continue;
+
+              const sx = w * 0.5 + (m.cx - camera.x) * camera.scale;
+              const sy = h * 0.5 - (m.cy - camera.y) * camera.scale;
+
+              ctx.font = `700 ${fontSizePx.toFixed(2)}px ${this.labelFontFamily}`;
+              ctx.strokeStyle = 'rgba(11, 13, 18, 0.72)';
+              ctx.lineWidth = Math.max(1.2, Math.min(4.5, fontSizePx * 0.14));
+              ctx.strokeText(text, sx, sy + fontSizePx * 0.04);
+
+              ctx.fillStyle = rule.textColor;
+              ctx.fillText(text, sx, sy + fontSizePx * 0.04);
+            }
+
+            ctx.restore();
+          }
+        }
+
         // 6) Etiquetas base H0, T0, F0, P0 (si están activadas)
         if (showMetaLabels && visibleCompleteBaseMetas.length > 0 && camera.scale >= 12) {
           const fontSize = Math.max(10, Math.min(14, Math.round(camera.scale * 0.34)));
@@ -2233,51 +2344,6 @@
 
             ctx.fillStyle = '#ffffff';
             ctx.fillText(text, sx, sy + 0.5);
-          }
-
-          ctx.restore();
-        }
-
-        // 7) Textos en MAYÚSCULA IMPRENTA de las Reglas de Selección (Iteración 4)
-        //    Cada texto adapta su tamaño al polígono convexo exacto en un solo renglón centrado.
-        if (ruleRenderQueue.length > 0) {
-          ctx.save();
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.lineJoin = 'round';
-
-          const REF_SIZE = 100;
-          const UNIT_HEIGHT = 0.84; // altura efectiva de mayúsculas de imprenta
-
-          for (let q = 0; q < ruleRenderQueue.length; ++q) {
-            const { rule, visibleMatches } = ruleRenderQueue[q];
-            const text = rule.labelText;
-            if (!text) continue;
-
-            // Medimos el ancho unitario del texto en mayúsculas una sola vez por regla
-            ctx.font = `700 ${REF_SIZE}px ${this.labelFontFamily}`;
-            const unitW = Math.max(ctx.measureText(text).width / REF_SIZE, 0.35);
-
-            for (let i = 0; i < visibleMatches.length; ++i) {
-              const m = visibleMatches[i];
-              const maxWorldFont = RuleEngine.computeMaxWorldFontSize(m, unitW, UNIT_HEIGHT, 0.86);
-              const fontSizePx = maxWorldFont * camera.scale;
-
-              if (fontSizePx < 4.5) continue;
-
-              const sx = w * 0.5 + (m.cx - camera.x) * camera.scale;
-              const sy = h * 0.5 - (m.cy - camera.y) * camera.scale;
-
-              ctx.font = `700 ${fontSizePx.toFixed(2)}px ${this.labelFontFamily}`;
-
-              // Contorno sutil oscuro para asegurar contraste sobre cualquier relleno
-              ctx.strokeStyle = 'rgba(11, 13, 18, 0.72)';
-              ctx.lineWidth = Math.max(1.2, Math.min(4.5, fontSizePx * 0.14));
-              ctx.strokeText(text, sx, sy + fontSizePx * 0.04);
-
-              ctx.fillStyle = rule.textColor;
-              ctx.fillText(text, sx, sy + fontSizePx * 0.04);
-            }
           }
 
           ctx.restore();
@@ -2412,6 +2478,7 @@
         ruleOpacityValue: document.getElementById('ruleOpacityValue'),
         ruleLabelText: document.getElementById('ruleLabelText'),
         ruleTextColor: document.getElementById('ruleTextColor'),
+        ruleLayer: document.getElementById('ruleLayer'),
         btnRuleSubmit: document.getElementById('btnRuleSubmit'),
         btnRuleCancelEdit: document.getElementById('btnRuleCancelEdit'),
         rulesList: document.getElementById('rulesList'),
@@ -2426,6 +2493,22 @@
       };
 
       let nextRuleId = 1;
+      let nextRuleOrder = 1;
+
+      function getSuggestedNextLayer() {
+        if (state.selectionRules.length === 0) return 1;
+        let maxLayer = 1;
+        for (const r of state.selectionRules) {
+          if (r.layer > maxLayer) maxLayer = r.layer;
+        }
+        return Math.min(99, maxLayer + 1);
+      }
+
+      function normalizeLayer(val) {
+        const n = Math.round(Number(val));
+        if (!Number.isFinite(n)) return 1;
+        return Math.max(1, Math.min(99, n));
+      }
 
       const state = {
         level: 2,
@@ -2491,6 +2574,7 @@
 
       function resetRuleFormToNew() {
         state.editingRuleId = null;
+        ui.ruleLayer.value = String(getSuggestedNextLayer());
         ui.btnRuleSubmit.textContent = 'Agregar regla';
         ui.btnRuleSubmit.style.gridColumn = 'span 2';
         ui.btnRuleCancelEdit.style.display = 'none';
@@ -2510,11 +2594,45 @@
         ui.ruleOpacityValue.textContent = `${opPct}%`;
         ui.ruleLabelText.value = rule.labelText;
         ui.ruleTextColor.value = rule.textColor;
+        ui.ruleLayer.value = String(rule.layer);
 
         ui.btnRuleSubmit.textContent = 'Guardar cambios';
         ui.btnRuleSubmit.style.gridColumn = 'auto';
         ui.btnRuleCancelEdit.style.display = 'block';
         renderRulesList();
+      }
+
+      function adjustRuleLayer(rule, delta) {
+        const nextLayer = normalizeLayer(rule.layer + delta);
+        if (nextLayer !== rule.layer) {
+          rule.layer = nextLayer;
+          if (delta > 0) {
+            rule.zOrder = nextRuleOrder++;
+          } else {
+            let minZ = rule.zOrder;
+            for (const r of state.selectionRules) {
+              if (r.zOrder < minZ) minZ = r.zOrder;
+            }
+            rule.zOrder = minZ - 1;
+          }
+        } else {
+          // Si ya estaba en el límite (Capa 1 o 99), ajusta el desempate zOrder
+          const siblings = RuleEngine.sortForRendering(
+            state.selectionRules.filter((r) => r.layer === rule.layer)
+          );
+          const idx = siblings.findIndex((r) => r.id === rule.id);
+          const swapIdx = idx + delta;
+          if (swapIdx >= 0 && swapIdx < siblings.length) {
+            const tmp = rule.zOrder;
+            rule.zOrder = siblings[swapIdx].zOrder;
+            siblings[swapIdx].zOrder = tmp;
+          }
+        }
+        if (state.editingRuleId === rule.id) {
+          ui.ruleLayer.value = String(rule.layer);
+        }
+        renderRulesList();
+        requestRender();
       }
 
       function renderRulesList() {
@@ -2528,20 +2646,39 @@
           empty.innerHTML = '<span>No hay reglas creadas todavía.</span>';
           const exampleBtn = document.createElement('button');
           exampleBtn.type = 'button';
-          exampleBtn.textContent = 'Probar ejemplo: H₁ dentro de T₃';
+          exampleBtn.textContent = 'Probar ejemplo: T₃ (Capa 1) + H₁ en T₃ (Capa 2)';
           exampleBtn.addEventListener('click', () => {
-            state.selectionRules.push({
-              id: nextRuleId++,
-              enabled: true,
-              targetKind: 'H',
-              targetLevel: 1,
-              parentKind: 'T',
-              parentLevel: 3,
-              fillColor: '#ef4444',
-              fillOpacity: 0.65,
-              labelText: 'ORDEN',
-              textColor: '#ffffff'
-            });
+            state.selectionRules.push(
+              {
+                id: nextRuleId++,
+                zOrder: nextRuleOrder++,
+                layer: 1,
+                enabled: true,
+                targetKind: 'T',
+                targetLevel: 3,
+                parentKind: null,
+                parentLevel: null,
+                fillColor: '#1d4ed8',
+                fillOpacity: 0.45,
+                labelText: 'CAOS',
+                textColor: '#e2e8f0'
+              },
+              {
+                id: nextRuleId++,
+                zOrder: nextRuleOrder++,
+                layer: 2,
+                enabled: true,
+                targetKind: 'H',
+                targetLevel: 1,
+                parentKind: 'T',
+                parentLevel: 3,
+                fillColor: '#ef4444',
+                fillOpacity: 0.78,
+                labelText: 'ORDEN',
+                textColor: '#ffffff'
+              }
+            );
+            ui.ruleLayer.value = String(getSuggestedNextLayer());
             if (state.level < 4) {
               setLevel(4, true);
             } else {
@@ -2555,7 +2692,15 @@
         }
 
         container.innerHTML = '';
-        for (const rule of state.selectionRules) {
+
+        const hint = document.createElement('div');
+        hint.className = 'rules-order-hint';
+        hint.innerHTML = '<span>▲ Arriba = se dibuja última (encima)</span>';
+        container.appendChild(hint);
+
+        const uiOrdered = RuleEngine.sortForUI(state.selectionRules);
+
+        for (const rule of uiOrdered) {
           const matches = RuleEngine.getMatchingMetas(rule, state.levelData, state.visibleCount);
           const minGen = RuleEngine.getMinGenerationForRule(rule);
 
@@ -2590,12 +2735,25 @@
           titleLabel.appendChild(chk);
           titleLabel.appendChild(descSpan);
 
+          const rightBadges = document.createElement('div');
+          rightBadges.style.display = 'flex';
+          rightBadges.style.alignItems = 'center';
+          rightBadges.style.gap = '4px';
+
+          const layerBadge = document.createElement('span');
+          layerBadge.className = 'rule-layer-badge';
+          layerBadge.textContent = `C${rule.layer}`;
+          layerBadge.title = `Capa ${rule.layer} (mayor = arriba)`;
+
           const countChip = document.createElement('span');
           countChip.className = 'rule-chip';
           countChip.textContent = `${matches.length.toLocaleString('es-AR')} sel.`;
 
+          rightBadges.appendChild(layerBadge);
+          rightBadges.appendChild(countChip);
+
           top.appendChild(titleLabel);
-          top.appendChild(countChip);
+          top.appendChild(rightBadges);
 
           const metaRow = document.createElement('div');
           metaRow.className = 'rule-meta-row';
@@ -2613,11 +2771,23 @@
           if (matches.length === 0 && state.level < minGen) {
             const btnGo = document.createElement('button');
             btnGo.type = 'button';
-            btnGo.textContent = `Ir a Niv.${minGen}`;
+            btnGo.textContent = `Niv.${minGen}`;
             btnGo.title = `Expandir generación a Nivel ${minGen} para visualizar coincidencias`;
             btnGo.addEventListener('click', () => setLevel(minGen, true));
             actions.appendChild(btnGo);
           }
+
+          const btnUp = document.createElement('button');
+          btnUp.type = 'button';
+          btnUp.textContent = '▲';
+          btnUp.title = 'Subir capa (+1, dibujar más arriba)';
+          btnUp.addEventListener('click', () => adjustRuleLayer(rule, 1));
+
+          const btnDown = document.createElement('button');
+          btnDown.type = 'button';
+          btnDown.textContent = '▼';
+          btnDown.title = 'Bajar capa (-1, dibujar más abajo)';
+          btnDown.addEventListener('click', () => adjustRuleLayer(rule, -1));
 
           const btnEdit = document.createElement('button');
           btnEdit.type = 'button';
@@ -2633,11 +2803,15 @@
             state.selectionRules = state.selectionRules.filter((r) => r.id !== rule.id);
             if (state.editingRuleId === rule.id) {
               resetRuleFormToNew();
+            } else {
+              ui.ruleLayer.value = String(getSuggestedNextLayer());
             }
             renderRulesList();
             requestRender();
           });
 
+          actions.appendChild(btnUp);
+          actions.appendChild(btnDown);
           actions.appendChild(btnEdit);
           actions.appendChild(btnDel);
           metaRow.appendChild(actions);
@@ -2818,6 +2992,7 @@
         const fillOpacity = Number(ui.ruleFillOpacity.value) / 100;
         const labelText = ui.ruleLabelText.value.trim().toUpperCase();
         const textColor = ui.ruleTextColor.value;
+        const layer = normalizeLayer(ui.ruleLayer.value);
 
         if (state.editingRuleId !== null) {
           const existing = state.selectionRules.find((r) => r.id === state.editingRuleId);
@@ -2830,11 +3005,17 @@
             existing.fillOpacity = fillOpacity;
             existing.labelText = labelText;
             existing.textColor = textColor;
+            if (existing.layer !== layer) {
+              existing.layer = layer;
+              existing.zOrder = nextRuleOrder++;
+            }
           }
           resetRuleFormToNew();
         } else {
           state.selectionRules.push({
             id: nextRuleId++,
+            zOrder: nextRuleOrder++,
+            layer,
             enabled: true,
             targetKind,
             targetLevel,
@@ -2845,6 +3026,7 @@
             labelText,
             textColor
           });
+          ui.ruleLayer.value = String(getSuggestedNextLayer());
         }
 
         renderRulesList();

@@ -4,6 +4,25 @@ Este archivo documenta cada paso y funcionalidad agregada en la evolución del v
 
 ---
 
+## Iteración 5 — Sistema de capas (orden de superposición) para reglas de selección
+
+### Objetivo
+Permitir asignar una **capa** (`layer`) a cada regla de selección para controlar explícitamente qué regla queda arriba (se dibuja última) cuando dos o más reglas se superponen en el teselado.
+
+### Qué se agregó
+1. **Propiedad `layer` y orden determinístico en `RuleEngine`**:
+   - Cada regla almacena `layer` (`1..99`, mayor número = más arriba) y un desempate interno `zOrder` para reglas que compartan el mismo número de capa.
+   - Nuevas funciones `RuleEngine.sortForRendering()` (menor a mayor capa para el pintado en Canvas) y `RuleEngine.sortForUI()` (mayor a menor capa para la lista visual).
+2. **Renderizado estricto por capa en `CanvasRenderer`**:
+   - Reordenamiento del pipeline de dibujo para pintar cada regla de forma completa (**relleno → contorno → texto**) en orden ascendente de capa (`layer` menor a mayor), por encima de las teselas y las grillas base, preservando el contorno del nivel de la regla cuando su grilla está activa.
+   - De este modo, una regla de capa superior prevalece de forma completa (tanto su color como su texto) sobre cualquier regla de capa inferior que se superponga.
+3. **Controles de capas en la interfaz**:
+   - Campo numérico **Capa** (`1..99`) en el formulario de creación/edición, con sugerencia automática de la siguiente capa libre al añadir nuevas reglas.
+   - Lista de reglas ordenada visualmente con el criterio estándar de capas (**arriba en la lista = se dibuja última / encima**), con badge de capa (`C1`, `C2`...) y botones rápidos **`▲` / `▼`** para subir o bajar la capa de cualquier regla con un clic.
+   - Ejemplo rápido actualizado para demostrar la superposición en vivo: **`T₃` (Capa 1, `"CAOS"`) + `H₁` dentro de `T₃` (Capa 2, `"ORDEN"`)**.
+
+---
+
 ## Iteración 4 — Reglas de selección jerárquica, color superpuesto y texto autoajustable
 
 ### Objetivo

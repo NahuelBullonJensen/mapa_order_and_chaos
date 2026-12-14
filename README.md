@@ -59,9 +59,10 @@ Para poder explorar las grillas completas de los cuatro niveles superiores, el m
 Desde la pestaña **Reglas** del panel derecho se pueden crear, editar, activar/desactivar y eliminar múltiples reglas de selección simultáneas:
 
 - **Condición jerárquica**: elegir cualquier metatesela objetivo (`H, T, P, F` o `Cualquiera` en niveles `0` a `4`) y opcionalmente restringirla a las que estén **dentro de** un ancestro de nivel superior (por ejemplo: todos los **`H₁` dentro de `T₃`**).
-- **Color superpuesto**: selector de color libre + control de opacidad (`0%` a `100%`) dibujado sobre las metateselas coincidentes (por encima de las teselas y por debajo de las grillas para mantener los límites visibles).
+- **Color superpuesto**: selector de color libre + control de opacidad (`0%` a `100%`) dibujado sobre las metateselas coincidentes.
 - **Texto centrado en MAYÚSCULA IMPRENTA**: campo de texto convertido automáticamente a mayúscula imprenta y selector de color propio. Su tamaño se calcula geométricamente contra las aristas del polígono convexo (`H, T, P, F`) desde su centroide de área para ocupar **un solo renglón centrado** sin salirse nunca de los bordes de la metatesela.
-- **Ayuda inteligente de nivel**: cada regla muestra en vivo cuántas metateselas selecciona y, si la generación actual aún es menor a la necesaria para ver coincidencias, ofrece un acceso rápido (`Ir a Niv. X`) para expandir directamente a ese nivel.
+- **Capas de superposición (`Capa 1..99`)**: cada regla tiene un número de capa asignable desde el formulario o ajustable al instante con los botones **`▲` / `▼`** de la lista. **Mayor número de capa = arriba (se dibuja última)**, pintando cada regla completa (color + contorno + texto) en orden estricto de capa ascendente para que las capas superiores prevalezcan siempre sobre las inferiores. La lista visualiza las reglas de arriba hacia abajo en el mismo orden de superposición (estilo editor gráfico).
+- **Ayuda inteligente de nivel**: cada regla muestra en vivo cuántas metateselas selecciona y, si la generación actual aún es menor a la necesaria para ver coincidencias, ofrece un acceso rápido (`Niv. X`) para expandir directamente a ese nivel.
 
 ---
 
@@ -103,6 +104,7 @@ El detalle paso a paso de cada iteración se mantiene en [CHANGELOG.md](CHANGELO
 - **Iteración 2**: Paleta de colores por metatesela base (`T₀` blanco, `H₀` antitesela azul + 3 grises, `F₀` marrón, `P₀` dorado), panel interactivo de referencias con miniaturas geométricas reales y conteos en vivo, resaltado por familia, y contornos/etiquetas de metateselas `H₀, T₀, F₀, P₀` sobre el teselado.
 - **Iteración 3**: Grillas superpuestas activables/desactivables por nivel de metatesela (`T₁..F₁` magenta, `T₂..F₂` cian, `T₃..F₃` verde, `T₄..F₄` amarillo) con progresión de grosor +15% por nivel (`1.15^n`) y soporte hasta Generación 5 (`54.289` teselas).
 - **Iteración 4**: Sistema de reglas de selección jerárquica (por ej. `H₁` dentro de `T₃`), capas de color personalizadas con opacidad regulable, texto en mayúscula imprenta con color propio y autoajuste geométrico exacto en un solo renglón centrado dentro de cada metatesela, y panel derecho con pestañas **Reglas / Referencias**.
+- **Iteración 5**: Sistema de capas (`1..99`) para las reglas de selección con orden estricto de pintado por capa (color + contorno + texto de menor a mayor capa), botones rápidos `▲` / `▼`, indicador visual de capa (`C1`, `C2`...) y ordenamiento de la lista de arriba hacia abajo (arriba = se dibuja última).
 
 ---
 
