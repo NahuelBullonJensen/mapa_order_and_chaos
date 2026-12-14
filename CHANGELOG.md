@@ -4,6 +4,28 @@ Este archivo documenta cada paso y funcionalidad agregada en la evolución del v
 
 ---
 
+## Iteración 4 — Reglas de selección jerárquica, color superpuesto y texto autoajustable
+
+### Objetivo
+Permitir definir reglas de selección jerárquica sobre metateselas (por ejemplo, seleccionar todos los `H₁` que estén dentro de un `T₃`), aplicarles un color personalizado por encima y escribir un texto en **MAYÚSCULA IMPRENTA** del color elegido que adapte automáticamente su tamaño para entrar centrado en un solo renglón dentro de cada metatesela.
+
+### Qué se agregó
+1. **Cadena de ancestros y geometría de texto en `HatEngine` y `Geometry`**:
+   - Registro de `ancestorKinds` en cada instancia de metatesela (`niveles 0..4`) para evaluar pertenencia a cualquier ancestro superior en $O(1)$.
+   - Precomputación en `Geometry.computeConvexTextGeometry()` del centroide de área `(cx, cy)` y de las restricciones de semiplano `( |nx|, |ny|, dist )` de cada arista de las metateselas convexas `H, T, P, F`.
+2. **Motor de Reglas de Selección (`RuleEngine`)**:
+   - Evaluación de reglas con objetivo (`targetKind`: `H | T | P | F | ANY`, `targetLevel`: `0..4`) y condición opcional de ancestro contenedor (`parentLevel > targetLevel`, `parentKind`: `H | T | P | F | ANY`).
+   - Cálculo del tamaño máximo de fuente en unidades de mundo (`computeMaxWorldFontSize`) mediante restricciones exactas de semiplano, garantizando que el texto en un solo renglón quede centrado y estrictamente contenido dentro de `H, T, P, F` en cualquier orientación (verificado en 384 casos de prueba).
+   - Cálculo del nivel mínimo de generación requerido por cada regla (`getMinGenerationForRule`).
+3. **Renderizado en `CanvasRenderer`**:
+   - Dibujado de capas de color superpuestas por regla (`fillColor` + `fillOpacity` configurable entre `0%` y `100%`) por encima de las teselas base y por debajo de las grillas de metateselas.
+   - Dibujado de textos en **MAYÚSCULA IMPRENTA** (`textColor` libre) en coordenadas de pantalla con contorno oscuro sutil para legibilidad, centrados ópticamente y en un único renglón autoajustado al polígono.
+4. **Interfaz de gestión de reglas en el panel derecho**:
+   - Organización del panel derecho en dos pestañas: **Reglas** y **Referencias**.
+   - Constructor completo para crear, editar, activar/desactivar y eliminar reglas, con filtrado automático de niveles contenedores válidos (`> targetLevel`), conversión automática a mayúsculas en vivo, contador de coincidencias, acceso rápido `Ir a Niv. X` cuando la generación actual es insuficiente y botón de prueba rápida `Probar ejemplo: H₁ dentro de T₃`.
+
+---
+
 ## Iteración 3 — Grillas jerárquicas superpuestas de metateselas (Niveles 1 a 4)
 
 ### Objetivo

@@ -7,16 +7,18 @@
   <style>
     :root {
       --bg-canvas: #0b0d12;
-      --panel-bg: rgba(18, 22, 30, 0.88);
+      --panel-bg: rgba(18, 22, 30, 0.9);
       --panel-border: rgba(255, 255, 255, 0.09);
       --surface: rgba(255, 255, 255, 0.05);
       --surface-hover: rgba(255, 255, 255, 0.11);
       --surface-active: rgba(255, 255, 255, 0.17);
+      --input-bg: rgba(9, 12, 18, 0.85);
       --text-primary: #f3f5f8;
       --text-secondary: #98a2b3;
       --text-muted: #667085;
       --accent: #e5e7eb;
       --accent-strong: #ffffff;
+      --danger: #f87171;
       --radius-lg: 14px;
       --radius-md: 9px;
       --radius-sm: 7px;
@@ -78,10 +80,10 @@
       overflow-y: auto;
     }
 
-    .panel-legend {
+    .panel-right {
       right: 18px;
-      width: 284px;
-      max-height: calc(100vh - 80px);
+      width: 316px;
+      max-height: calc(100vh - 76px);
       overflow-y: auto;
     }
 
@@ -157,6 +159,44 @@
       font-weight: 400;
     }
 
+    /* Pestañas del panel derecho */
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 3px;
+      border-radius: var(--radius-md);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--panel-border);
+    }
+
+    .tab-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.18);
+      color: var(--text-primary);
+    }
+
+    .tab-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .tab-panel.hidden {
+      display: none;
+    }
+
     /* Slider */
     input[type="range"] {
       -webkit-appearance: none;
@@ -193,6 +233,101 @@
       border: 2px solid #0b0d12;
       box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.35);
       cursor: pointer;
+    }
+
+    /* Inputs y selects del constructor de reglas */
+    select,
+    input[type="text"] {
+      width: 100%;
+      background: var(--input-bg);
+      color: var(--text-primary);
+      border: 1px solid var(--panel-border);
+      border-radius: var(--radius-sm);
+      padding: 7px 9px;
+      font-family: inherit;
+      font-size: 12px;
+      outline: none;
+      transition: border-color 0.14s ease;
+      user-select: text;
+    }
+
+    select:focus,
+    input[type="text"]:focus {
+      border-color: rgba(255, 255, 255, 0.38);
+    }
+
+    select:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    input[type="text"].uppercase-input {
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      font-weight: 600;
+    }
+
+    input[type="color"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 34px;
+      height: 30px;
+      padding: 2px;
+      border-radius: 6px;
+      border: 1px solid var(--panel-border);
+      background: var(--input-bg);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    input[type="color"]::-webkit-color-swatch-wrapper {
+      padding: 0;
+    }
+
+    input[type="color"]::-webkit-color-swatch {
+      border: none;
+      border-radius: 4px;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field-label {
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .color-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .color-row .opacity-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .rule-form {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      padding: 10px;
+      border-radius: var(--radius-md);
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.07);
     }
 
     /* Botones */
@@ -259,6 +394,17 @@
       background: rgba(255, 255, 255, 0.17);
       border-color: rgba(255, 255, 255, 0.42);
       color: #ffffff;
+    }
+
+    button.danger-ghost {
+      color: var(--danger);
+      border-color: rgba(248, 113, 113, 0.22);
+      background: rgba(248, 113, 113, 0.06);
+    }
+
+    button.danger-ghost:hover:not(:disabled) {
+      background: rgba(248, 113, 113, 0.16);
+      border-color: rgba(248, 113, 113, 0.4);
     }
 
     /* Toggles */
@@ -367,6 +513,117 @@
       padding: 3px 7px;
       font-size: 10.5px;
       color: var(--text-secondary);
+    }
+
+    /* Lista de reglas activas */
+    .rules-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .rule-empty {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      text-align: center;
+      padding: 10px 8px;
+      border: 1px dashed rgba(255, 255, 255, 0.1);
+      border-radius: var(--radius-md);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .rule-item {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      padding: 9px 10px;
+      border-radius: var(--radius-md);
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .rule-item.disabled {
+      opacity: 0.52;
+    }
+
+    .rule-item.editing {
+      border-color: rgba(255, 255, 255, 0.45);
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .rule-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .rule-item-title {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      min-width: 0;
+    }
+
+    .rule-item-title input[type="checkbox"] {
+      accent-color: #ffffff;
+      width: 14px;
+      height: 14px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .rule-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.08);
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .rule-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      flex-wrap: wrap;
+    }
+
+    .rule-preview-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 7px;
+      border-radius: 5px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      max-width: 150px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .rule-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .rule-actions button {
+      padding: 4px 7px;
+      font-size: 11px;
     }
 
     /* Tarjetas de referencias H0, T0, F0, P0 */
@@ -506,13 +763,13 @@
       font-variant-numeric: tabular-nums;
     }
 
-    @media (max-width: 920px) {
-      .panel-legend {
+    @media (max-width: 960px) {
+      .panel-right {
         top: auto;
         bottom: 12px;
         right: 12px;
-        width: 260px;
-        max-height: 42vh;
+        width: 296px;
+        max-height: 44vh;
       }
       .hud-bottom {
         display: none;
@@ -524,14 +781,14 @@
         width: calc(100vw - 24px);
         left: 12px;
         top: 12px;
-        max-height: 48vh;
+        max-height: 46vh;
       }
-      .panel-legend {
+      .panel-right {
         width: calc(100vw - 24px);
         left: 12px;
         right: 12px;
         bottom: 12px;
-        max-height: 36vh;
+        max-height: 40vh;
       }
     }
   </style>
@@ -539,14 +796,14 @@
 <body>
   <canvas id="viewport"></canvas>
 
-  <!-- Panel izquierdo: Controles -->
+  <!-- Panel izquierdo: Controles generales y Grillas -->
   <aside class="panel panel-controls" aria-label="Controles del teselado The Hat">
     <div class="panel-header">
       <div class="title-group">
         <h1>The Hat</h1>
         <p>Teselado aperiódico (monotesela)</p>
       </div>
-      <span class="badge">Iteración 3</span>
+      <span class="badge">Iteración 4</span>
     </div>
 
     <div class="divider"></div>
@@ -706,79 +963,167 @@
     </section>
   </aside>
 
-  <!-- Panel derecho: Referencias de metateselas H0, T0, F0, P0 -->
-  <aside class="panel panel-legend" aria-label="Referencias de metateselas base">
-    <div class="panel-header">
-      <div class="title-group">
-        <h2>Referencias de Metateselas</h2>
-        <p>Clústeres base H₀, T₀, F₀ y P₀</p>
+  <!-- Panel derecho: Reglas de Selección + Referencias -->
+  <aside class="panel panel-right" aria-label="Reglas de selección y referencias">
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab-btn active" id="tabBtnRules" role="tab" aria-selected="true">
+        Reglas (<span id="rulesBadgeCount">0</span>)
+      </button>
+      <button type="button" class="tab-btn" id="tabBtnLegend" role="tab" aria-selected="false">
+        Referencias
+      </button>
+    </div>
+
+    <!-- Pestaña 1: Reglas de selección jerárquica -->
+    <div class="tab-panel" id="tabPanelRules">
+      <form class="rule-form" id="ruleForm">
+        <div class="field">
+          <span class="field-label">Seleccionar metateselas</span>
+          <div class="form-grid">
+            <select id="ruleTargetKind" aria-label="Tipo de metatesela objetivo">
+              <option value="H" selected>Tipo H</option>
+              <option value="T">Tipo T</option>
+              <option value="P">Tipo P</option>
+              <option value="F">Tipo F</option>
+              <option value="ANY">Cualquiera</option>
+            </select>
+            <select id="ruleTargetLevel" aria-label="Nivel de metatesela objetivo">
+              <option value="0">Nivel 0</option>
+              <option value="1" selected>Nivel 1</option>
+              <option value="2">Nivel 2</option>
+              <option value="3">Nivel 3</option>
+              <option value="4">Nivel 4</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">Dentro de (ancestro opcional)</span>
+          <div class="form-grid">
+            <select id="ruleParentLevel" aria-label="Nivel del contenedor">
+              <option value="">Sin restricción</option>
+              <option value="2">Nivel 2</option>
+              <option value="3" selected>Nivel 3</option>
+              <option value="4">Nivel 4</option>
+            </select>
+            <select id="ruleParentKind" aria-label="Tipo del contenedor">
+              <option value="T" selected>Tipo T</option>
+              <option value="H">Tipo H</option>
+              <option value="P">Tipo P</option>
+              <option value="F">Tipo F</option>
+              <option value="ANY">Cualquiera</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">Color superpuesto y opacidad</span>
+          <div class="color-row">
+            <input type="color" id="ruleFillColor" value="#ef4444" title="Color superior" />
+            <div class="opacity-wrap">
+              <div class="label-row">
+                <span class="metric-sub">Opacidad</span>
+                <span class="metric-sub" id="ruleOpacityValue">65%</span>
+              </div>
+              <input type="range" id="ruleFillOpacity" min="0" max="100" step="1" value="65" />
+            </div>
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="field-label">Texto centrado (MAYÚSCULA IMPRENTA)</span>
+          <div class="color-row">
+            <input
+              type="text"
+              id="ruleLabelText"
+              class="uppercase-input"
+              placeholder="EJ: ORDEN, CAOS..."
+              maxlength="36"
+            />
+            <input type="color" id="ruleTextColor" value="#ffffff" title="Color del texto" />
+          </div>
+        </div>
+
+        <div class="btn-row cols-2" id="ruleSubmitRow">
+          <button type="submit" class="primary" id="btnRuleSubmit" style="grid-column: span 2;">
+            Agregar regla
+          </button>
+          <button type="button" id="btnRuleCancelEdit" style="display:none;">
+            Cancelar
+          </button>
+        </div>
+      </form>
+
+      <div class="divider"></div>
+
+      <div class="rules-list" id="rulesList"></div>
+    </div>
+
+    <!-- Pestaña 2: Referencias H0, T0, F0, P0 -->
+    <div class="tab-panel hidden" id="tabPanelLegend">
+      <div class="legend-list" id="legendList">
+        <button type="button" class="meta-card" data-meta="H0">
+          <canvas class="meta-preview" data-preview="H0"></canvas>
+          <div class="meta-info">
+            <div class="meta-title-row">
+              <span class="meta-name">H₀</span>
+              <span class="meta-count" id="count-H0">0 tes.</span>
+            </div>
+            <span class="meta-desc">4 teselas (1 antitesela + 3)</span>
+            <div class="swatch-row">
+              <span class="swatch-pill"><span class="swatch" style="background:#2563eb"></span>Antitesela</span>
+              <span class="swatch-pill"><span class="swatch" style="background:#9ca3af"></span>3 grises</span>
+            </div>
+          </div>
+        </button>
+
+        <button type="button" class="meta-card" data-meta="T0">
+          <canvas class="meta-preview" data-preview="T0"></canvas>
+          <div class="meta-info">
+            <div class="meta-title-row">
+              <span class="meta-name">T₀</span>
+              <span class="meta-count" id="count-T0">0 tes.</span>
+            </div>
+            <span class="meta-desc">1 tesela (triángulo base)</span>
+            <div class="swatch-row">
+              <span class="swatch-pill"><span class="swatch" style="background:#ffffff"></span>Blanco</span>
+            </div>
+          </div>
+        </button>
+
+        <button type="button" class="meta-card" data-meta="F0">
+          <canvas class="meta-preview" data-preview="F0"></canvas>
+          <div class="meta-info">
+            <div class="meta-title-row">
+              <span class="meta-name">F₀</span>
+              <span class="meta-count" id="count-F0">0 tes.</span>
+            </div>
+            <span class="meta-desc">2 teselas (pentágono base)</span>
+            <div class="swatch-row">
+              <span class="swatch-pill"><span class="swatch" style="background:#8b5a2b"></span>Marrón</span>
+            </div>
+          </div>
+        </button>
+
+        <button type="button" class="meta-card" data-meta="P0">
+          <canvas class="meta-preview" data-preview="P0"></canvas>
+          <div class="meta-info">
+            <div class="meta-title-row">
+              <span class="meta-name">P₀</span>
+              <span class="meta-count" id="count-P0">0 tes.</span>
+            </div>
+            <span class="meta-desc">2 teselas (paralelogramo)</span>
+            <div class="swatch-row">
+              <span class="swatch-pill"><span class="swatch" style="background:#e0a922"></span>Dorado</span>
+            </div>
+          </div>
+        </button>
       </div>
+
+      <p class="legend-hint">
+        Pasá el cursor o hacé clic sobre una metatesela para resaltarla en el teselado.
+      </p>
     </div>
-
-    <div class="divider"></div>
-
-    <div class="legend-list" id="legendList">
-      <button type="button" class="meta-card" data-meta="H0">
-        <canvas class="meta-preview" data-preview="H0"></canvas>
-        <div class="meta-info">
-          <div class="meta-title-row">
-            <span class="meta-name">H₀</span>
-            <span class="meta-count" id="count-H0">0 tes.</span>
-          </div>
-          <span class="meta-desc">4 teselas (1 antitesela + 3)</span>
-          <div class="swatch-row">
-            <span class="swatch-pill"><span class="swatch" style="background:#2563eb"></span>Antitesela</span>
-            <span class="swatch-pill"><span class="swatch" style="background:#9ca3af"></span>3 grises</span>
-          </div>
-        </div>
-      </button>
-
-      <button type="button" class="meta-card" data-meta="T0">
-        <canvas class="meta-preview" data-preview="T0"></canvas>
-        <div class="meta-info">
-          <div class="meta-title-row">
-            <span class="meta-name">T₀</span>
-            <span class="meta-count" id="count-T0">0 tes.</span>
-          </div>
-          <span class="meta-desc">1 tesela (triángulo base)</span>
-          <div class="swatch-row">
-            <span class="swatch-pill"><span class="swatch" style="background:#ffffff"></span>Blanco</span>
-          </div>
-        </div>
-      </button>
-
-      <button type="button" class="meta-card" data-meta="F0">
-        <canvas class="meta-preview" data-preview="F0"></canvas>
-        <div class="meta-info">
-          <div class="meta-title-row">
-            <span class="meta-name">F₀</span>
-            <span class="meta-count" id="count-F0">0 tes.</span>
-          </div>
-          <span class="meta-desc">2 teselas (pentágono base)</span>
-          <div class="swatch-row">
-            <span class="swatch-pill"><span class="swatch" style="background:#8b5a2b"></span>Marrón</span>
-          </div>
-        </div>
-      </button>
-
-      <button type="button" class="meta-card" data-meta="P0">
-        <canvas class="meta-preview" data-preview="P0"></canvas>
-        <div class="meta-info">
-          <div class="meta-title-row">
-            <span class="meta-name">P₀</span>
-            <span class="meta-count" id="count-P0">0 tes.</span>
-          </div>
-          <span class="meta-desc">2 teselas (paralelogramo)</span>
-          <div class="swatch-row">
-            <span class="swatch-pill"><span class="swatch" style="background:#e0a922"></span>Dorado</span>
-          </div>
-        </div>
-      </button>
-    </div>
-
-    <p class="legend-hint">
-      Pasá el cursor o hacé clic sobre una metatesela para resaltarla en el teselado.
-    </p>
   </aside>
 
   <div class="hud-bottom" aria-live="polite">
@@ -801,10 +1146,9 @@
        ========================================================================= */
 
     // -------------------------------------------------------------------------
-    // 0. Paleta de colores y configuración de grillas por nivel (Iteración 2 y 3)
+    // 0. Paleta de colores y configuración de grillas por nivel (Iter. 2, 3, 4)
     // -------------------------------------------------------------------------
     const PALETTE = {
-      // Colores de relleno por tipo de tesela
       tileFill: {
         T:  '#ffffff', // T0 -> blanco
         H1: '#2563eb', // H0 antitesela (reflejada) -> azul
@@ -812,40 +1156,39 @@
         F:  '#8b5a2b', // F0 dos teselas -> marrón
         P:  '#e0a922'  // P0 dos teselas -> dorado
       },
-      // Color de contorno de referencia por metatesela base (Nivel 0)
       metaOutline: {
         H0: '#60a5fa',
         T0: '#f8fafc',
         F0: '#c08457',
         P0: '#facc15'
       },
-      // Colores de las grillas superpuestas de metateselas niveles 1 a 4
       gridLevelColor: {
         1: '#ff2ec4', // T1, H1, P1, F1 -> magenta
         2: '#00e5ff', // T2, H2, P2, F2 -> cian
         3: '#22e55c', // T3, H3, P3, F3 -> verde
         4: '#ffe600'  // T4, H4, P4, F4 -> amarillo
       },
-      // Factor de incremento de grosor por nivel de grilla (+15% por nivel)
       GRID_THICKNESS_GROWTH: 1.15,
-      // Mapeo etiqueta de tesela -> familia base
       labelToMeta: {
         H1: 'H0',
         H:  'H0',
         T:  'T0',
         F:  'F0',
         P:  'P0'
-      }
+      },
+      subDigits: ['₀', '₁', '₂', '₃', '₄', '₅']
     };
+
+    function formatMetaName(kind, level) {
+      const sub = PALETTE.subDigits[level] ?? String(level);
+      return kind === 'ANY' ? `Todas (Niv.${level})` : `${kind}${sub}`;
+    }
 
     // -------------------------------------------------------------------------
     // 1. Primitivas geométricas y transformaciones afines 2D
-    //    Cada matriz T = [a, b, tx, c, d, ty] representa:
-    //    x' = a*x + b*y + tx
-    //    y' = c*x + d*y + ty
     // -------------------------------------------------------------------------
     const Geometry = (() => {
-      const HR3 = Math.sqrt(3) / 2; // 0.8660254037844386
+      const HR3 = Math.sqrt(3) / 2;
       const IDENT = [1, 0, 0, 0, 1, 0];
 
       const pt = (x, y) => ({ x, y });
@@ -908,7 +1251,66 @@
         return pt(p1.x + uA * (q1.x - p1.x), p1.y + uA * (q1.y - p1.y));
       }
 
-      // Contorno canónico de 13 vértices de la monotesela "The Hat"
+      // Calcula centroide de área y restricciones de semiplano de un polígono convexo
+      // para encajar con exactitud un rectángulo de texto centrado sin cruzar ningún borde.
+      function computeConvexTextGeometry(verts) {
+        const n = verts.length / 2;
+        let area2 = 0;
+        let cx = 0;
+        let cy = 0;
+
+        for (let i = 0; i < n; ++i) {
+          const j = (i + 1) % n;
+          const x0 = verts[i * 2];
+          const y0 = verts[i * 2 + 1];
+          const x1 = verts[j * 2];
+          const y1 = verts[j * 2 + 1];
+          const cross = x0 * y1 - x1 * y0;
+          area2 += cross;
+          cx += (x0 + x1) * cross;
+          cy += (y0 + y1) * cross;
+        }
+
+        if (Math.abs(area2) > 1e-9) {
+          cx /= 3 * area2;
+          cy /= 3 * area2;
+        } else {
+          cx = 0;
+          cy = 0;
+          for (let i = 0; i < n; ++i) {
+            cx += verts[i * 2];
+            cy += verts[i * 2 + 1];
+          }
+          cx /= n;
+          cy /= n;
+        }
+
+        // Para cada arista guardamos (|nx|, |ny|, distPerpendicularAlCentroide)
+        const edgeConstraints = new Float64Array(n * 3);
+        for (let i = 0; i < n; ++i) {
+          const j = (i + 1) % n;
+          const x0 = verts[i * 2];
+          const y0 = verts[i * 2 + 1];
+          const dx = verts[j * 2] - x0;
+          const dy = verts[j * 2 + 1] - y0;
+          const len = Math.hypot(dx, dy);
+          if (len < 1e-9) {
+            edgeConstraints[i * 3] = 0;
+            edgeConstraints[i * 3 + 1] = 0;
+            edgeConstraints[i * 3 + 2] = Infinity;
+            continue;
+          }
+          const nx = -dy / len;
+          const ny = dx / len;
+          const dist = Math.abs((cx - x0) * nx + (cy - y0) * ny);
+          edgeConstraints[i * 3] = Math.abs(nx);
+          edgeConstraints[i * 3 + 1] = Math.abs(ny);
+          edgeConstraints[i * 3 + 2] = dist;
+        }
+
+        return { cx, cy, edgeConstraints };
+      }
+
       const HAT_OUTLINE = [
         hexPt(0, 0), hexPt(-1, -1), hexPt(0, -2), hexPt(2, -2),
         hexPt(2, -1), hexPt(4, -2), hexPt(5, -1), hexPt(4, 0),
@@ -919,7 +1321,7 @@
       return {
         HR3, IDENT, HAT_OUTLINE,
         pt, hexPt, padd, psub, inv, mul, trot, ttrans,
-        rotAbout, transPt, matchTwo, intersect
+        rotAbout, transPt, matchTwo, intersect, computeConvexTextGeometry
       };
     })();
 
@@ -930,7 +1332,7 @@
       const {
         HR3, IDENT, HAT_OUTLINE,
         pt, padd, psub, mul, trot, ttrans,
-        rotAbout, transPt, matchTwo, intersect
+        rotAbout, transPt, matchTwo, intersect, computeConvexTextGeometry
       } = Geometry;
 
       class HatTile {
@@ -944,8 +1346,8 @@
         constructor(shape, width, metaLevel = -1, metaKind = null) {
           this.shape = shape;
           this.width = width;
-          this.metaLevel = metaLevel; // 0..5 (nivel jerárquico de la metatesela)
-          this.metaKind = metaKind;   // 'H' | 'T' | 'P' | 'F'
+          this.metaLevel = metaLevel;
+          this.metaKind = metaKind;
           this.children = [];
           this.isLeaf = false;
         }
@@ -987,7 +1389,6 @@
       const F_hat = new HatTile('F');
 
       function createBaseMetatiles() {
-        // Metatesela H0 (4 Hats: 3 sin reflejar + 1 antitesela reflejada H1)
         const H_outline = [
           pt(0, 0), pt(4, 0), pt(4.5, HR3),
           pt(2.5, 5 * HR3), pt(1.5, 5 * HR3), pt(-0.5, HR3)
@@ -1002,13 +1403,11 @@
         );
         H_init.recentre();
 
-        // Metatesela T0 (1 Hat)
         const T_outline = [pt(0, 0), pt(3, 0), pt(1.5, 3 * HR3)];
         const T_init = new MetaTile(T_outline, 2, 0, 'T');
         T_init.addChild([0.5, 0, 0.5, 0, 0.5, HR3], T_hat);
         T_init.recentre();
 
-        // Metatesela P0 (2 Hats)
         const P_outline = [pt(0, 0), pt(4, 0), pt(3, 2 * HR3), pt(-1, 2 * HR3)];
         const P_init = new MetaTile(P_outline, 2, 0, 'P');
         P_init.addChild([0.5, 0, 1.5, 0, 0.5, HR3], P_hat);
@@ -1018,7 +1417,6 @@
         );
         P_init.recentre();
 
-        // Metatesela F0 (2 Hats)
         const F_outline = [pt(0, 0), pt(3, 0), pt(3.5, HR3), pt(3, 2 * HR3), pt(-1, 2 * HR3)];
         const F_init = new MetaTile(F_outline, 2, 0, 'F');
         F_init.addChild([0.5, 0, 1.5, 0, 0.5, HR3], F_hat);
@@ -1031,7 +1429,6 @@
         return [H_init, T_init, P_init, F_init];
       }
 
-      // Reglas de ensamblado del parche de 29 metateselas
       const PATCH_RULES = [
         ['H'],
         [0, 0, 'P', 2],
@@ -1149,9 +1546,6 @@
         return [new_H, new_T, new_P, new_F];
       }
 
-      // Caché por nivel de generación:
-      // Nivel 0 -> 4 | Nivel 1 -> 25 | Nivel 2 -> 169 | Nivel 3 -> 1.156 | Nivel 4 -> 7.921 | Nivel 5 -> 54.289
-      // (Nivel 5 incluye la grilla completa de 10 metateselas de nivel 4: 3×H4, 1×T4, 3×P4, 3×F4)
       const MAX_LEVEL = 5;
       const MAX_GRID_LEVEL = 4;
       const baseMetas = createBaseMetatiles();
@@ -1169,7 +1563,6 @@
         return metaCache[clamped];
       }
 
-      // Retorna las 4 metateselas base (H0, T0, F0, P0) ya aplanadas para renderizar miniaturas
       function getBaseMetaPreviews() {
         const map = {
           H0: baseMetas[0],
@@ -1224,7 +1617,8 @@
         return result;
       }
 
-      // Aplana las teselas y todas las metateselas de los niveles 0..MAX_GRID_LEVEL presentes en el árbol
+      // Aplana las teselas y todas las metateselas (niveles 0..4), guardando la cadena
+      // de ancestros (`ancestorKinds`) y las restricciones de semiplano para encaje exacto de texto.
       function getLevelData(level) {
         const clamped = Math.max(0, Math.min(MAX_LEVEL, level));
         if (levelDataCache.has(clamped)) {
@@ -1233,9 +1627,9 @@
 
         const [rootH] = ensureMetaLevel(clamped);
         const rawTiles = [];
-        const metasByLevel = [[], [], [], [], []]; // índices 0..4
+        const metasByLevel = [[], [], [], [], []];
 
-        function collect(node, T, ancestorMetaIds) {
+        function collect(node, T, ancestorMetaIds, ancestorKinds) {
           if (node.isLeaf) {
             const verts = new Float64Array(HAT_OUTLINE.length * 2);
             let cx = 0;
@@ -1280,13 +1674,18 @@
           }
 
           const lv = node.metaLevel;
-          let addedAncestor = false;
+          let addedMeta = false;
+          let addedKind = false;
+
+          if (lv >= 0 && lv <= MAX_LEVEL && node.metaKind) {
+            ancestorKinds[lv] = node.metaKind;
+            addedKind = true;
+          }
+
           if (lv >= 0 && lv <= MAX_GRID_LEVEL && node.shape.length > 0) {
             const list = metasByLevel[lv];
             const metaIdx = list.length;
             const shapeVerts = new Float64Array(node.shape.length * 2);
-            let cx = 0;
-            let cy = 0;
             let minX = Infinity;
             let maxX = -Infinity;
             let minY = Infinity;
@@ -1298,24 +1697,24 @@
               const vy = T[3] * p.x + T[4] * p.y + T[5];
               shapeVerts[i * 2] = vx;
               shapeVerts[i * 2 + 1] = vy;
-              cx += vx;
-              cy += vy;
               if (vx < minX) minX = vx;
               if (vx > maxX) maxX = vx;
               if (vy < minY) minY = vy;
               if (vy > maxY) maxY = vy;
             }
-            cx /= node.shape.length;
-            cy /= node.shape.length;
+
+            const geomInfo = computeConvexTextGeometry(shapeVerts);
 
             list.push({
               id: metaIdx,
               level: lv,
               kind: node.metaKind,
               type: `${node.metaKind}${lv}`,
+              ancestorKinds: ancestorKinds.slice(), // ancestros de niveles > lv (y propio lv)
               verts: shapeVerts,
-              cx,
-              cy,
+              cx: geomInfo.cx,
+              cy: geomInfo.cy,
+              edgeConstraints: geomInfo.edgeConstraints,
               minX,
               maxX,
               minY,
@@ -1325,21 +1724,19 @@
             });
 
             ancestorMetaIds[lv] = metaIdx;
-            addedAncestor = true;
+            addedMeta = true;
           }
 
           for (const ch of node.children) {
-            collect(ch.geom, mul(T, ch.T), ancestorMetaIds);
+            collect(ch.geom, mul(T, ch.T), ancestorMetaIds, ancestorKinds);
           }
 
-          if (addedAncestor) {
-            ancestorMetaIds[lv] = -1;
-          }
+          if (addedMeta) ancestorMetaIds[lv] = -1;
+          if (addedKind) ancestorKinds[lv] = null;
         }
 
-        collect(rootH, IDENT, [-1, -1, -1, -1, -1]);
+        collect(rootH, IDENT, [-1, -1, -1, -1, -1], [null, null, null, null, null, null]);
 
-        // Ordenamiento radial desde el centroide global del parche
         let gcx = 0;
         let gcy = 0;
         for (const t of rawTiles) {
@@ -1358,7 +1755,6 @@
           return aa - ab;
         });
 
-        // Anclamos la tesela #1 en el origen (0, 0) y propagamos rangos de visibilidad a cada nivel de metatesela
         const anchorX = rawTiles[0].cx;
         const anchorY = rawTiles[0].cy;
 
@@ -1386,6 +1782,7 @@
           }
         }
 
+        // Nota: edgeConstraints (|nx|, |ny|, distAlCentroide) es invariante ante traslación
         for (let lv = 0; lv <= MAX_GRID_LEVEL; ++lv) {
           const list = metasByLevel[lv];
           for (let i = 0; i < list.length; ++i) {
@@ -1421,7 +1818,78 @@
     })();
 
     // -------------------------------------------------------------------------
-    // 3. Cámara 2D (pan, zoom centrado en cursor, encuadre automático)
+    // 3. Evaluador de Reglas de Selección Jerárquica (Iteración 4)
+    // -------------------------------------------------------------------------
+    const RuleEngine = (() => {
+      function matches(rule, meta) {
+        if (!rule.enabled) return false;
+        if (meta.level !== rule.targetLevel) return false;
+        if (rule.targetKind !== 'ANY' && meta.kind !== rule.targetKind) return false;
+        if (rule.parentLevel !== null) {
+          const ancKind = meta.ancestorKinds[rule.parentLevel];
+          if (!ancKind) return false;
+          if (rule.parentKind !== 'ANY' && ancKind !== rule.parentKind) return false;
+        }
+        return true;
+      }
+
+      function getMatchingMetas(rule, levelData, visibleCount) {
+        const candidates = levelData.metasByLevel[rule.targetLevel] || [];
+        const out = [];
+        for (let i = 0; i < candidates.length; ++i) {
+          const m = candidates[i];
+          if (m.maxTileIndex >= visibleCount) continue;
+          if (matches(rule, m)) out.push(m);
+        }
+        return out;
+      }
+
+      // Nivel mínimo de generación donde la regla puede tener coincidencias
+      function getMinGenerationForRule(rule) {
+        if (rule.parentLevel !== null) {
+          if (rule.parentKind === 'H' || rule.parentKind === 'ANY') {
+            return Math.min(HatEngine.MAX_LEVEL, rule.parentLevel);
+          }
+          return Math.min(HatEngine.MAX_LEVEL, rule.parentLevel + 1);
+        }
+        if (rule.targetKind === 'H' || rule.targetKind === 'ANY') {
+          return Math.min(HatEngine.MAX_LEVEL, rule.targetLevel);
+        }
+        return Math.min(HatEngine.MAX_LEVEL, rule.targetLevel + 1);
+      }
+
+      // Calcula el máximo tamaño de fuente en unidades de mundo para que un texto de
+      // un solo renglón (ancho unitW, alto unitH por unidad de fontSize) entre 100%
+      // dentro del polígono convexo `meta`, centrado en (meta.cx, meta.cy).
+      function computeMaxWorldFontSize(meta, unitW, unitH, padding = 0.86) {
+        const ec = meta.edgeConstraints;
+        const halfW = unitW * 0.5;
+        const halfH = unitH * 0.5;
+        let maxS = Infinity;
+
+        for (let i = 0; i < ec.length; i += 3) {
+          const anx = ec[i];
+          const any = ec[i + 1];
+          const dist = ec[i + 2];
+          const denom = halfW * anx + halfH * any;
+          if (denom > 1e-9) {
+            const s = dist / denom;
+            if (s < maxS) maxS = s;
+          }
+        }
+        return Number.isFinite(maxS) ? maxS * padding : 0;
+      }
+
+      return {
+        matches,
+        getMatchingMetas,
+        getMinGenerationForRule,
+        computeMaxWorldFontSize
+      };
+    })();
+
+    // -------------------------------------------------------------------------
+    // 4. Cámara 2D (pan, zoom centrado en cursor, encuadre automático)
     // -------------------------------------------------------------------------
     class ViewportCamera {
       constructor() {
@@ -1452,12 +1920,12 @@
         this.y += before.y - after.y;
       }
 
-      fitBounds(bounds, width, height, paddingLeft = 342, paddingRight = 320, paddingY = 48) {
+      fitBounds(bounds, width, height, paddingLeft = 342, paddingRight = 352, paddingY = 48) {
         const bw = Math.max(bounds.maxX - bounds.minX, 1);
         const bh = Math.max(bounds.maxY - bounds.minY, 1);
 
-        const leftReserve = width > 920 ? paddingLeft : (width > 640 ? 326 : 28);
-        const rightReserve = width > 920 ? paddingRight : 28;
+        const leftReserve = width > 960 ? paddingLeft : (width > 640 ? 326 : 28);
+        const rightReserve = width > 960 ? paddingRight : 28;
         const availW = Math.max(width - leftReserve - rightReserve, 120);
         const availH = Math.max(height - paddingY * 2, 120);
 
@@ -1474,7 +1942,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // 4. Renderizador HTML5 Canvas (teselas + grillas jerárquicas 0..4 + etiquetas)
+    // 5. Renderizador HTML5 Canvas (teselas + reglas + grillas 0..4 + textos)
     // -------------------------------------------------------------------------
     class CanvasRenderer {
       constructor(canvas) {
@@ -1483,6 +1951,7 @@
         this.width = 0;
         this.height = 0;
         this.dpr = 1;
+        this.labelFontFamily = '"Segoe UI", Inter, Arial, Helvetica, sans-serif';
       }
 
       resize() {
@@ -1514,7 +1983,8 @@
           colorMode,
           gridVisible,
           showMetaLabels,
-          highlightMeta
+          highlightMeta,
+          selectionRules
         } = options;
 
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -1539,7 +2009,6 @@
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
 
-        // Grosor adaptativo de bordes de teselas individuales
         const screenTileStrokePx = Math.max(0.35, Math.min(2.2, camera.scale * 0.055));
         const tileLineWidth = screenTileStrokePx / camera.scale;
         const drawTileStroke = camera.scale >= 1.2;
@@ -1594,17 +2063,50 @@
           if (drawTileStroke) ctx.stroke();
         }
 
-        // Grosor base de grilla en píxeles de pantalla (Nivel 0 = 1.00×)
-        // Cada nivel superior multiplica el grosor por 1.15 (+15% por nivel):
-        // Niv. 0: basePx
-        // Niv. 1 (Magenta): basePx * 1.15^1
-        // Niv. 2 (Cian):    basePx * 1.15^2
-        // Niv. 3 (Verde):   basePx * 1.15^3
-        // Niv. 4 (Amarillo):basePx * 1.15^4
+        // 3) Capas de color superpuestas por Reglas de Selección (Iteración 4)
+        const ruleRenderQueue = [];
+        for (let rIdx = 0; rIdx < selectionRules.length; ++rIdx) {
+          const rule = selectionRules[rIdx];
+          if (!rule.enabled) continue;
+          const allMatches = RuleEngine.getMatchingMetas(rule, levelData, count);
+          if (allMatches.length === 0) continue;
+
+          const visibleMatches = [];
+          for (let i = 0; i < allMatches.length; ++i) {
+            const m = allMatches[i];
+            if (
+              m.maxX < viewMinX || m.minX > viewMaxX ||
+              m.maxY < viewMinY || m.minY > viewMaxY
+            ) {
+              continue;
+            }
+            visibleMatches.push(m);
+          }
+
+          if (visibleMatches.length === 0) continue;
+          ruleRenderQueue.push({ rule, visibleMatches });
+
+          if (rule.fillOpacity > 0) {
+            ctx.save();
+            ctx.globalAlpha = rule.fillOpacity;
+            ctx.fillStyle = rule.fillColor;
+            this.drawPolyListPath(ctx, visibleMatches);
+            ctx.fill();
+
+            // Borde sutil de la selección para delimitarla con nitidez
+            ctx.globalAlpha = Math.min(1, rule.fillOpacity + 0.25);
+            ctx.strokeStyle = rule.fillColor;
+            ctx.lineWidth = Math.max(1.2, 2.0) / camera.scale;
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+
+        // Grosor base de grilla (+15% por nivel: 1.15^lv)
         const baseGridPx = Math.max(1.5, Math.min(2.8, camera.scale * 0.08 + 1.1));
         const growth = PALETTE.GRID_THICKNESS_GROWTH;
 
-        // 3) Grilla Nivel 0 (contornos de metateselas base H0, T0, F0, P0)
+        // 4) Grilla Nivel 0 (metateselas base H0, T0, F0, P0)
         const visibleCompleteBaseMetas = [];
         if (gridVisible[0] || showMetaLabels) {
           for (let i = 0; i < baseMetas.length; ++i) {
@@ -1654,7 +2156,7 @@
           }
         }
 
-        // 4) Grillas superpuestas de Niveles 1, 2, 3 y 4 (de menor a mayor nivel y grosor)
+        // 5) Grillas superpuestas de Niveles 1, 2, 3 y 4 (+15% grosor por nivel)
         for (let lv = 1; lv <= HatEngine.MAX_GRID_LEVEL; ++lv) {
           if (!gridVisible[lv]) continue;
           const metas = metasByLevel[lv];
@@ -1683,12 +2185,10 @@
           ctx.globalAlpha = 0.96;
           this.drawPolyListPath(ctx, visibleMetas);
 
-          // Halo oscuro sutil para legibilidad sobre cualquier color de tesela
           ctx.strokeStyle = 'rgba(11, 13, 18, 0.78)';
           ctx.lineWidth = worldHalo;
           ctx.stroke();
 
-          // Línea recta principal del nivel
           ctx.strokeStyle = PALETTE.gridLevelColor[lv];
           ctx.lineWidth = worldLw;
           ctx.stroke();
@@ -1697,11 +2197,11 @@
 
         ctx.restore();
 
-        // 5) Etiquetas de metateselas base (en coordenadas de pantalla)
+        // 6) Etiquetas base H0, T0, F0, P0 (si están activadas)
         if (showMetaLabels && visibleCompleteBaseMetas.length > 0 && camera.scale >= 12) {
           const fontSize = Math.max(10, Math.min(14, Math.round(camera.scale * 0.34)));
           ctx.save();
-          ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif`;
+          ctx.font = `700 ${fontSize}px ${this.labelFontFamily}`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
 
@@ -1737,11 +2237,56 @@
 
           ctx.restore();
         }
+
+        // 7) Textos en MAYÚSCULA IMPRENTA de las Reglas de Selección (Iteración 4)
+        //    Cada texto adapta su tamaño al polígono convexo exacto en un solo renglón centrado.
+        if (ruleRenderQueue.length > 0) {
+          ctx.save();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.lineJoin = 'round';
+
+          const REF_SIZE = 100;
+          const UNIT_HEIGHT = 0.84; // altura efectiva de mayúsculas de imprenta
+
+          for (let q = 0; q < ruleRenderQueue.length; ++q) {
+            const { rule, visibleMatches } = ruleRenderQueue[q];
+            const text = rule.labelText;
+            if (!text) continue;
+
+            // Medimos el ancho unitario del texto en mayúsculas una sola vez por regla
+            ctx.font = `700 ${REF_SIZE}px ${this.labelFontFamily}`;
+            const unitW = Math.max(ctx.measureText(text).width / REF_SIZE, 0.35);
+
+            for (let i = 0; i < visibleMatches.length; ++i) {
+              const m = visibleMatches[i];
+              const maxWorldFont = RuleEngine.computeMaxWorldFontSize(m, unitW, UNIT_HEIGHT, 0.86);
+              const fontSizePx = maxWorldFont * camera.scale;
+
+              if (fontSizePx < 4.5) continue;
+
+              const sx = w * 0.5 + (m.cx - camera.x) * camera.scale;
+              const sy = h * 0.5 - (m.cy - camera.y) * camera.scale;
+
+              ctx.font = `700 ${fontSizePx.toFixed(2)}px ${this.labelFontFamily}`;
+
+              // Contorno sutil oscuro para asegurar contraste sobre cualquier relleno
+              ctx.strokeStyle = 'rgba(11, 13, 18, 0.72)';
+              ctx.lineWidth = Math.max(1.2, Math.min(4.5, fontSizePx * 0.14));
+              ctx.strokeText(text, sx, sy + fontSizePx * 0.04);
+
+              ctx.fillStyle = rule.textColor;
+              ctx.fillText(text, sx, sy + fontSizePx * 0.04);
+            }
+          }
+
+          ctx.restore();
+        }
       }
     }
 
     // -------------------------------------------------------------------------
-    // 5. Renderizador de miniaturas reales para el panel de Referencias
+    // 6. Renderizador de miniaturas reales para el panel de Referencias
     // -------------------------------------------------------------------------
     function renderMetaPreviews() {
       const previews = HatEngine.getBaseMetaPreviews();
@@ -1808,7 +2353,7 @@
     }
 
     // -------------------------------------------------------------------------
-    // 6. Estado de aplicación e interacción
+    // 7. Estado de aplicación e interacción
     // -------------------------------------------------------------------------
     (() => {
       const canvas = document.getElementById('viewport');
@@ -1850,6 +2395,27 @@
         btnFit: document.getElementById('btnFit'),
         chkAutoFit: document.getElementById('chkAutoFit'),
         zoomReadout: document.getElementById('zoomReadout'),
+        // Pestañas panel derecho
+        tabBtnRules: document.getElementById('tabBtnRules'),
+        tabBtnLegend: document.getElementById('tabBtnLegend'),
+        tabPanelRules: document.getElementById('tabPanelRules'),
+        tabPanelLegend: document.getElementById('tabPanelLegend'),
+        rulesBadgeCount: document.getElementById('rulesBadgeCount'),
+        // Formulario de reglas
+        ruleForm: document.getElementById('ruleForm'),
+        ruleTargetKind: document.getElementById('ruleTargetKind'),
+        ruleTargetLevel: document.getElementById('ruleTargetLevel'),
+        ruleParentLevel: document.getElementById('ruleParentLevel'),
+        ruleParentKind: document.getElementById('ruleParentKind'),
+        ruleFillColor: document.getElementById('ruleFillColor'),
+        ruleFillOpacity: document.getElementById('ruleFillOpacity'),
+        ruleOpacityValue: document.getElementById('ruleOpacityValue'),
+        ruleLabelText: document.getElementById('ruleLabelText'),
+        ruleTextColor: document.getElementById('ruleTextColor'),
+        btnRuleSubmit: document.getElementById('btnRuleSubmit'),
+        btnRuleCancelEdit: document.getElementById('btnRuleCancelEdit'),
+        rulesList: document.getElementById('rulesList'),
+        // Referencias
         metaCards: Array.from(document.querySelectorAll('.meta-card')),
         metaCounts: {
           H0: document.getElementById('count-H0'),
@@ -1859,16 +2425,21 @@
         }
       };
 
+      let nextRuleId = 1;
+
       const state = {
-        level: 2,                               // Arranca en Nivel 2 (169 teselas) para ver grilla Nivel 1 (Magenta) y Nivel 2 (Cian) al instante
+        level: 2,
         visibleCount: 169,
         levelData: null,
         autoFit: true,
-        colorMode: 'meta',                      // 'meta' | 'white'
-        gridVisible: [true, true, true, true, true], // Niveles 0, 1, 2, 3, 4 activables/desactivables
+        colorMode: 'meta',
+        gridVisible: [true, true, true, true, true],
         showMetaLabels: false,
         selectedMeta: null,
         hoveredMeta: null,
+        activeRightTab: 'rules', // 'rules' | 'legend'
+        selectionRules: [],
+        editingRuleId: null,
         needsRender: true
       };
 
@@ -1892,6 +2463,191 @@
         return { minX, maxX, minY, maxY };
       }
 
+      // Sincroniza las opciones válidas de "Dentro de" (solo niveles > targetLevel)
+      function syncParentLevelOptions(preferredParentLevel = undefined) {
+        const targetLv = Number(ui.ruleTargetLevel.value);
+        const currentVal = preferredParentLevel !== undefined
+          ? (preferredParentLevel === null ? '' : String(preferredParentLevel))
+          : ui.ruleParentLevel.value;
+
+        ui.ruleParentLevel.innerHTML = '<option value="">Sin restricción</option>';
+        let foundCurrent = currentVal === '';
+        for (let lv = targetLv + 1; lv <= HatEngine.MAX_GRID_LEVEL; ++lv) {
+          const opt = document.createElement('option');
+          opt.value = String(lv);
+          opt.textContent = `Nivel ${lv}`;
+          if (String(lv) === currentVal) {
+            opt.selected = true;
+            foundCurrent = true;
+          }
+          ui.ruleParentLevel.appendChild(opt);
+        }
+
+        if (!foundCurrent) {
+          ui.ruleParentLevel.value = '';
+        }
+        ui.ruleParentKind.disabled = ui.ruleParentLevel.value === '';
+      }
+
+      function resetRuleFormToNew() {
+        state.editingRuleId = null;
+        ui.btnRuleSubmit.textContent = 'Agregar regla';
+        ui.btnRuleSubmit.style.gridColumn = 'span 2';
+        ui.btnRuleCancelEdit.style.display = 'none';
+      }
+
+      function loadRuleIntoForm(rule) {
+        state.editingRuleId = rule.id;
+        ui.ruleTargetKind.value = rule.targetKind;
+        ui.ruleTargetLevel.value = String(rule.targetLevel);
+        syncParentLevelOptions(rule.parentLevel);
+        if (rule.parentLevel !== null) {
+          ui.ruleParentKind.value = rule.parentKind;
+        }
+        ui.ruleFillColor.value = rule.fillColor;
+        const opPct = Math.round(rule.fillOpacity * 100);
+        ui.ruleFillOpacity.value = String(opPct);
+        ui.ruleOpacityValue.textContent = `${opPct}%`;
+        ui.ruleLabelText.value = rule.labelText;
+        ui.ruleTextColor.value = rule.textColor;
+
+        ui.btnRuleSubmit.textContent = 'Guardar cambios';
+        ui.btnRuleSubmit.style.gridColumn = 'auto';
+        ui.btnRuleCancelEdit.style.display = 'block';
+        renderRulesList();
+      }
+
+      function renderRulesList() {
+        const container = ui.rulesList;
+        ui.rulesBadgeCount.textContent = String(state.selectionRules.length);
+
+        if (state.selectionRules.length === 0) {
+          container.innerHTML = '';
+          const empty = document.createElement('div');
+          empty.className = 'rule-empty';
+          empty.innerHTML = '<span>No hay reglas creadas todavía.</span>';
+          const exampleBtn = document.createElement('button');
+          exampleBtn.type = 'button';
+          exampleBtn.textContent = 'Probar ejemplo: H₁ dentro de T₃';
+          exampleBtn.addEventListener('click', () => {
+            state.selectionRules.push({
+              id: nextRuleId++,
+              enabled: true,
+              targetKind: 'H',
+              targetLevel: 1,
+              parentKind: 'T',
+              parentLevel: 3,
+              fillColor: '#ef4444',
+              fillOpacity: 0.65,
+              labelText: 'ORDEN',
+              textColor: '#ffffff'
+            });
+            if (state.level < 4) {
+              setLevel(4, true);
+            } else {
+              syncUI();
+              requestRender();
+            }
+          });
+          empty.appendChild(exampleBtn);
+          container.appendChild(empty);
+          return;
+        }
+
+        container.innerHTML = '';
+        for (const rule of state.selectionRules) {
+          const matches = RuleEngine.getMatchingMetas(rule, state.levelData, state.visibleCount);
+          const minGen = RuleEngine.getMinGenerationForRule(rule);
+
+          const item = document.createElement('div');
+          item.className = 'rule-item' +
+            (rule.enabled ? '' : ' disabled') +
+            (state.editingRuleId === rule.id ? ' editing' : '');
+
+          const top = document.createElement('div');
+          top.className = 'rule-item-top';
+
+          const titleLabel = document.createElement('label');
+          titleLabel.className = 'rule-item-title';
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.checked = rule.enabled;
+          chk.addEventListener('change', () => {
+            rule.enabled = chk.checked;
+            renderRulesList();
+            requestRender();
+          });
+
+          const descSpan = document.createElement('span');
+          const targetName = formatMetaName(rule.targetKind, rule.targetLevel);
+          if (rule.parentLevel !== null) {
+            const parentName = formatMetaName(rule.parentKind, rule.parentLevel);
+            descSpan.textContent = `${targetName} en ${parentName}`;
+          } else {
+            descSpan.textContent = `${targetName} (todos)`;
+          }
+
+          titleLabel.appendChild(chk);
+          titleLabel.appendChild(descSpan);
+
+          const countChip = document.createElement('span');
+          countChip.className = 'rule-chip';
+          countChip.textContent = `${matches.length.toLocaleString('es-AR')} sel.`;
+
+          top.appendChild(titleLabel);
+          top.appendChild(countChip);
+
+          const metaRow = document.createElement('div');
+          metaRow.className = 'rule-meta-row';
+
+          const preview = document.createElement('span');
+          preview.className = 'rule-preview-badge';
+          preview.style.backgroundColor = rule.fillOpacity > 0 ? rule.fillColor : 'transparent';
+          preview.style.color = rule.textColor;
+          preview.textContent = rule.labelText || 'SOLO COLOR';
+          metaRow.appendChild(preview);
+
+          const actions = document.createElement('div');
+          actions.className = 'rule-actions';
+
+          if (matches.length === 0 && state.level < minGen) {
+            const btnGo = document.createElement('button');
+            btnGo.type = 'button';
+            btnGo.textContent = `Ir a Niv.${minGen}`;
+            btnGo.title = `Expandir generación a Nivel ${minGen} para visualizar coincidencias`;
+            btnGo.addEventListener('click', () => setLevel(minGen, true));
+            actions.appendChild(btnGo);
+          }
+
+          const btnEdit = document.createElement('button');
+          btnEdit.type = 'button';
+          btnEdit.textContent = 'Editar';
+          btnEdit.addEventListener('click', () => loadRuleIntoForm(rule));
+
+          const btnDel = document.createElement('button');
+          btnDel.type = 'button';
+          btnDel.className = 'danger-ghost';
+          btnDel.textContent = '✕';
+          btnDel.title = 'Eliminar regla';
+          btnDel.addEventListener('click', () => {
+            state.selectionRules = state.selectionRules.filter((r) => r.id !== rule.id);
+            if (state.editingRuleId === rule.id) {
+              resetRuleFormToNew();
+            }
+            renderRulesList();
+            requestRender();
+          });
+
+          actions.appendChild(btnEdit);
+          actions.appendChild(btnDel);
+          metaRow.appendChild(actions);
+
+          item.appendChild(top);
+          item.appendChild(metaRow);
+          container.appendChild(item);
+        }
+      }
+
       function updateMetaAndGridCounts() {
         const counts = { H0: 0, T0: 0, F0: 0, P0: 0 };
         const tiles = state.levelData.tiles;
@@ -1903,7 +2659,6 @@
           ui.metaCounts[key].textContent = `${counts[key].toLocaleString('es-AR')} tes.`;
         }
 
-        // Conteo de metateselas completas visibles en cada nivel 0..4
         for (let lv = 0; lv <= HatEngine.MAX_GRID_LEVEL; ++lv) {
           const list = state.levelData.metasByLevel[lv];
           let completeVisible = 0;
@@ -1914,6 +2669,16 @@
             ? completeVisible.toLocaleString('es-AR')
             : '—';
         }
+      }
+
+      function syncRightTabs() {
+        const isRules = state.activeRightTab === 'rules';
+        ui.tabBtnRules.classList.toggle('active', isRules);
+        ui.tabBtnRules.setAttribute('aria-selected', String(isRules));
+        ui.tabBtnLegend.classList.toggle('active', !isRules);
+        ui.tabBtnLegend.setAttribute('aria-selected', String(!isRules));
+        ui.tabPanelRules.classList.toggle('hidden', !isRules);
+        ui.tabPanelLegend.classList.toggle('hidden', isRules);
       }
 
       function syncUI() {
@@ -1944,7 +2709,9 @@
           card.classList.toggle('selected', card.dataset.meta === state.selectedMeta);
         });
 
+        syncRightTabs();
         updateMetaAndGridCounts();
+        renderRulesList();
 
         const zoomPct = Math.round((camera.scale / 34) * 100);
         ui.zoomReadout.textContent = `${zoomPct}%`;
@@ -2007,9 +2774,82 @@
           colorMode: state.colorMode,
           gridVisible: state.gridVisible,
           showMetaLabels: state.showMetaLabels,
-          highlightMeta: getActiveHighlight()
+          highlightMeta: getActiveHighlight(),
+          selectionRules: state.selectionRules
         });
       }
+
+      // Eventos de pestañas
+      ui.tabBtnRules.addEventListener('click', () => {
+        state.activeRightTab = 'rules';
+        syncRightTabs();
+      });
+      ui.tabBtnLegend.addEventListener('click', () => {
+        state.activeRightTab = 'legend';
+        syncRightTabs();
+      });
+
+      // Eventos del formulario de reglas
+      ui.ruleTargetLevel.addEventListener('change', () => syncParentLevelOptions());
+      ui.ruleParentLevel.addEventListener('change', () => {
+        ui.ruleParentKind.disabled = ui.ruleParentLevel.value === '';
+      });
+      ui.ruleFillOpacity.addEventListener('input', () => {
+        ui.ruleOpacityValue.textContent = `${ui.ruleFillOpacity.value}%`;
+      });
+      ui.ruleLabelText.addEventListener('input', () => {
+        const pos = ui.ruleLabelText.selectionStart;
+        ui.ruleLabelText.value = ui.ruleLabelText.value.toUpperCase();
+        if (pos !== null) ui.ruleLabelText.setSelectionRange(pos, pos);
+      });
+
+      ui.btnRuleCancelEdit.addEventListener('click', () => {
+        resetRuleFormToNew();
+        renderRulesList();
+      });
+
+      ui.ruleForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const targetKind = ui.ruleTargetKind.value;
+        const targetLevel = Number(ui.ruleTargetLevel.value);
+        const parentLevel = ui.ruleParentLevel.value === '' ? null : Number(ui.ruleParentLevel.value);
+        const parentKind = parentLevel === null ? null : ui.ruleParentKind.value;
+        const fillColor = ui.ruleFillColor.value;
+        const fillOpacity = Number(ui.ruleFillOpacity.value) / 100;
+        const labelText = ui.ruleLabelText.value.trim().toUpperCase();
+        const textColor = ui.ruleTextColor.value;
+
+        if (state.editingRuleId !== null) {
+          const existing = state.selectionRules.find((r) => r.id === state.editingRuleId);
+          if (existing) {
+            existing.targetKind = targetKind;
+            existing.targetLevel = targetLevel;
+            existing.parentLevel = parentLevel;
+            existing.parentKind = parentKind;
+            existing.fillColor = fillColor;
+            existing.fillOpacity = fillOpacity;
+            existing.labelText = labelText;
+            existing.textColor = textColor;
+          }
+          resetRuleFormToNew();
+        } else {
+          state.selectionRules.push({
+            id: nextRuleId++,
+            enabled: true,
+            targetKind,
+            targetLevel,
+            parentLevel,
+            parentKind,
+            fillColor,
+            fillOpacity,
+            labelText,
+            textColor
+          });
+        }
+
+        renderRulesList();
+        requestRender();
+      });
 
       // Eventos de UI — Cantidad y niveles
       ui.slider.addEventListener('input', (e) => setVisibleCount(Number(e.target.value)));
@@ -2058,7 +2898,7 @@
         requestRender();
       });
 
-      // Eventos en tarjetas de referencia (hover y selección)
+      // Eventos en tarjetas de referencia
       ui.metaCards.forEach((card) => {
         const metaType = card.dataset.meta;
         card.addEventListener('mouseenter', () => {
@@ -2151,9 +2991,11 @@
         requestRender();
       }, { passive: false });
 
-      // Atajos de teclado
+      // Atajos de teclado (ignorados cuando se escribe en inputs o selects)
       window.addEventListener('keydown', (e) => {
-        if (e.target.tagName === 'INPUT') return;
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') {
+          return;
+        }
         if (e.key === '+' || e.key === '=' || e.key === 'ArrowRight') {
           setVisibleCount(state.visibleCount + 1);
         } else if (e.key === '-' || e.key === 'ArrowLeft') {
@@ -2177,6 +3019,7 @@
       });
 
       // Inicialización
+      syncParentLevelOptions(3);
       renderer.resize();
       renderMetaPreviews();
       state.levelData = HatEngine.getLevelData(state.level);
