@@ -623,6 +623,35 @@
       align-items: center;
     }
 
+    .rules-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .storage-status {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .storage-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #22c55e;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .storage-dot.warn {
+      background: #f59e0b;
+    }
+
     .rule-meta-row {
       display: flex;
       align-items: center;
@@ -837,7 +866,7 @@
         <h1>The Hat</h1>
         <p>Teselado aperiódico (monotesela)</p>
       </div>
-      <span class="badge">Iteración 5</span>
+      <span class="badge">Iteración 6</span>
     </div>
 
     <div class="divider"></div>
@@ -1105,6 +1134,19 @@
       </form>
 
       <div class="divider"></div>
+
+      <div class="rules-toolbar">
+        <span class="storage-status" id="storageStatus" title="Las reglas se guardan automáticamente en este navegador">
+          <span class="storage-dot" id="storageDot"></span>
+          <span id="storageText">Guardado automático</span>
+        </span>
+        <div class="mini-actions">
+          <button type="button" id="btnExportRules" title="Exportar reglas a archivo JSON">Exportar</button>
+          <button type="button" id="btnImportRules" title="Importar reglas desde archivo JSON">Importar</button>
+          <button type="button" id="btnClearRules" class="danger-ghost" title="Eliminar todas las reglas">Limpiar</button>
+        </div>
+        <input type="file" id="fileImportRules" accept="application/json,.json" hidden />
+      </div>
 
       <div class="rules-list" id="rulesList"></div>
     </div>
@@ -2482,6 +2524,12 @@
         btnRuleSubmit: document.getElementById('btnRuleSubmit'),
         btnRuleCancelEdit: document.getElementById('btnRuleCancelEdit'),
         rulesList: document.getElementById('rulesList'),
+        storageDot: document.getElementById('storageDot'),
+        storageText: document.getElementById('storageText'),
+        btnExportRules: document.getElementById('btnExportRules'),
+        btnImportRules: document.getElementById('btnImportRules'),
+        btnClearRules: document.getElementById('btnClearRules'),
+        fileImportRules: document.getElementById('fileImportRules'),
         // Referencias
         metaCards: Array.from(document.querySelectorAll('.meta-card')),
         metaCounts: {
@@ -2508,6 +2556,150 @@
         const n = Math.round(Number(val));
         if (!Number.isFinite(n)) return 1;
         return Math.max(1, Math.min(99, n));
+      }
+
+      // Persistencia de reglas en localStorage + validación defensiva (Iteración 6)
+      const RuleStorage = (() => {
+        const STORAGE_KEY = 'the_hat_selection_rules_v1';
+        const VALID_KINDS = new Set(['H', 'T', 'P', 'F', 'ANY']);
+        const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
+        function sanitizeRule(raw, fallbackId, fallbackOrder) {
+          if (!raw || typeof raw !== 'object') return null;
+
+          const targetKind = VALID_KINDS.has(raw.targetKind) ? raw.targetKind : 'H';
+          const targetLevelRaw = Math.round(Number(raw.targetLevel));
+          const targetLevel = Number.isFinite(targetLevelRaw)
+            ? Math.max(0, Math.min(HatEngine.MAX_GRID_LEVEL, targetLevelRaw))
+            : 0;
+
+          let parentLevel = null;
+          let parentKind = null;
+          if (raw.parentLevel !== null && raw.parentLevel !== undefined && raw.parentLevel !== '') {
+            const pLv = Math.round(Number(raw.parentLevel));
+            if (Number.isFinite(pLv) && pLv > targetLevel && pLv <= HatEngine.MAX_GRID_LEVEL) {
+              parentLevel = pLv;
+              parentKind = VALID_KINDS.has(raw.parentKind) ? raw.parentKind : 'ANY';
+            }
+          }
+
+          const fillColor = typeof raw.fillColor === 'string' && HEX_RE.test(raw.fillColor)
+            ? raw.fillColor
+            : '#ef4444';
+          const opNum = Number(raw.fillOpacity);
+          const fillOpacity = Number.isFinite(opNum) ? Math.max(0, Math.min(1, opNum)) : 0.65;
+
+          const labelText = typeof raw.labelText === 'string'
+            ? raw.labelText.trim().toUpperCase().slice(0, 36)
+            : '';
+          const textColor = typeof raw.textColor === 'string' && HEX_RE.test(raw.textColor)
+            ? raw.textColor
+            : '#ffffff';
+
+          const layer = normalizeLayer(raw.layer);
+          const idNum = Math.round(Number(raw.id));
+          const id = Number.isFinite(idNum) && idNum > 0 ? idNum : fallbackId;
+          const zNum = Number(raw.zOrder);
+          const zOrder = Number.isFinite(zNum) ? zNum : fallbackOrder;
+
+          return {
+            id,
+            zOrder,
+            layer,
+            enabled: raw.enabled !== false,
+            targetKind,
+            targetLevel,
+            parentLevel,
+            parentKind,
+            fillColor,
+            fillOpacity,
+            labelText,
+            textColor
+          };
+        }
+
+        function sanitizeList(rawList) {
+          if (!Array.isArray(rawList)) return [];
+          const out = [];
+          const usedIds = new Set();
+          let seqId = 1;
+          let seqOrder = 1;
+
+          for (const item of rawList) {
+            const clean = sanitizeRule(item, seqId, seqOrder);
+            if (!clean) continue;
+            while (usedIds.has(clean.id)) {
+              clean.id = seqId++;
+            }
+            usedIds.add(clean.id);
+            seqId = Math.max(seqId, clean.id + 1);
+            seqOrder = Math.max(seqOrder, clean.zOrder + 1);
+            out.push(clean);
+          }
+          return out;
+        }
+
+        function load() {
+          try {
+            const raw = window.localStorage.getItem(STORAGE_KEY);
+            if (!raw) return { rules: [], available: true };
+            const parsed = JSON.parse(raw);
+            const list = Array.isArray(parsed) ? parsed : (parsed && parsed.rules);
+            return { rules: sanitizeList(list), available: true };
+          } catch (err) {
+            return { rules: [], available: false };
+          }
+        }
+
+        function save(rules) {
+          try {
+            const payload = {
+              version: 1,
+              savedAt: new Date().toISOString(),
+              rules
+            };
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+            return true;
+          } catch (err) {
+            return false;
+          }
+        }
+
+        return { STORAGE_KEY, sanitizeList, load, save };
+      })();
+
+      let storageFeedbackTimer = null;
+
+      function setStorageStatus(text, isWarn = false) {
+        ui.storageText.textContent = text;
+        ui.storageDot.classList.toggle('warn', isWarn);
+      }
+
+      function persistRules(customMessage = null) {
+        const ok = RuleStorage.save(state.selectionRules);
+        if (storageFeedbackTimer) {
+          clearTimeout(storageFeedbackTimer);
+          storageFeedbackTimer = null;
+        }
+        if (ok) {
+          setStorageStatus(customMessage || 'Guardado', false);
+          storageFeedbackTimer = setTimeout(() => {
+            setStorageStatus('Guardado automático', false);
+          }, 1600);
+        } else {
+          setStorageStatus('Sin localStorage (usar Exportar)', true);
+        }
+      }
+
+      function syncRuleCountersFromList() {
+        let maxId = 0;
+        let maxOrder = 0;
+        for (const r of state.selectionRules) {
+          if (r.id > maxId) maxId = r.id;
+          if (r.zOrder > maxOrder) maxOrder = r.zOrder;
+        }
+        nextRuleId = maxId + 1;
+        nextRuleOrder = maxOrder + 1;
       }
 
       const state = {
@@ -2631,6 +2823,7 @@
         if (state.editingRuleId === rule.id) {
           ui.ruleLayer.value = String(rule.layer);
         }
+        persistRules();
         renderRulesList();
         requestRender();
       }
@@ -2638,6 +2831,8 @@
       function renderRulesList() {
         const container = ui.rulesList;
         ui.rulesBadgeCount.textContent = String(state.selectionRules.length);
+        ui.btnExportRules.disabled = state.selectionRules.length === 0;
+        ui.btnClearRules.disabled = state.selectionRules.length === 0;
 
         if (state.selectionRules.length === 0) {
           container.innerHTML = '';
@@ -2679,6 +2874,7 @@
               }
             );
             ui.ruleLayer.value = String(getSuggestedNextLayer());
+            persistRules();
             if (state.level < 4) {
               setLevel(4, true);
             } else {
@@ -2719,6 +2915,7 @@
           chk.checked = rule.enabled;
           chk.addEventListener('change', () => {
             rule.enabled = chk.checked;
+            persistRules();
             renderRulesList();
             requestRender();
           });
@@ -2806,6 +3003,7 @@
             } else {
               ui.ruleLayer.value = String(getSuggestedNextLayer());
             }
+            persistRules();
             renderRulesList();
             requestRender();
           });
@@ -3029,6 +3227,65 @@
           ui.ruleLayer.value = String(getSuggestedNextLayer());
         }
 
+        persistRules();
+        renderRulesList();
+        requestRender();
+      });
+
+      // Eventos de respaldo/portabilidad JSON y limpieza
+      ui.btnExportRules.addEventListener('click', () => {
+        if (state.selectionRules.length === 0) return;
+        const payload = {
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          rules: state.selectionRules
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'the-hat-reglas.json';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        setStorageStatus('JSON exportado', false);
+      });
+
+      ui.btnImportRules.addEventListener('click', () => {
+        ui.fileImportRules.value = '';
+        ui.fileImportRules.click();
+      });
+
+      ui.fileImportRules.addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result || ''));
+            const list = Array.isArray(parsed) ? parsed : (parsed && parsed.rules);
+            const clean = RuleStorage.sanitizeList(list);
+            state.selectionRules = clean;
+            syncRuleCountersFromList();
+            resetRuleFormToNew();
+            persistRules(`Importadas (${clean.length})`);
+            renderRulesList();
+            requestRender();
+          } catch (err) {
+            setStorageStatus('Archivo JSON inválido', true);
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      ui.btnClearRules.addEventListener('click', () => {
+        if (state.selectionRules.length === 0) return;
+        if (!window.confirm('¿Eliminar todas las reglas guardadas?')) return;
+        state.selectionRules = [];
+        syncRuleCountersFromList();
+        resetRuleFormToNew();
+        persistRules('Reglas borradas');
         renderRulesList();
         requestRender();
       });
@@ -3200,8 +3457,28 @@
         }
       });
 
-      // Inicialización
+      // Inicialización (restaurando reglas persistidas en localStorage)
+      const loadedStorage = RuleStorage.load();
+      state.selectionRules = loadedStorage.rules;
+      syncRuleCountersFromList();
+      if (!loadedStorage.available) {
+        setStorageStatus('Sin localStorage (usar Exportar)', true);
+      } else if (state.selectionRules.length > 0) {
+        setStorageStatus(`Restauradas (${state.selectionRules.length})`, false);
+        // Si alguna regla activa requiere una generación superior al nivel inicial, ajustamos para verla al abrir
+        let neededGen = state.level;
+        for (const r of state.selectionRules) {
+          if (!r.enabled) continue;
+          const minGen = RuleEngine.getMinGenerationForRule(r);
+          if (minGen > neededGen && minGen <= 4) {
+            neededGen = minGen;
+          }
+        }
+        state.level = neededGen;
+      }
+
       syncParentLevelOptions(3);
+      ui.ruleLayer.value = String(getSuggestedNextLayer());
       renderer.resize();
       renderMetaPreviews();
       state.levelData = HatEngine.getLevelData(state.level);

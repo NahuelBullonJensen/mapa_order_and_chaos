@@ -4,6 +4,25 @@ Este archivo documenta cada paso y funcionalidad agregada en la evolución del v
 
 ---
 
+## Iteración 6 — Persistencia automática de reglas (`localStorage` + respaldo JSON)
+
+### Objetivo
+Hacer que todas las reglas de selección creadas (incluidos sus colores, opacidades, textos, capas y estado) persistan automáticamente entre recargas y reinicios de la página, sumando además respaldo portable en JSON.
+
+### Qué se agregó
+1. **Módulo de persistencia `RuleStorage` (`localStorage`)**:
+   - Guardado automático bajo la clave versionada `the_hat_selection_rules_v1` ante cada modificación de reglas (crear, editar, activar/desactivar, cambiar capa `▲`/`▼`, eliminar, cargar ejemplo, importar o limpiar).
+   - Validación y sanitización defensiva (`sanitizeRule`, `sanitizeList`) al cargar desde `localStorage` o JSON, asegurando integridad de tipos, rangos de niveles, colores hexadecimales, capas y unicidad de IDs.
+   - Manejo seguro de excepciones (`try/catch`) si el navegador restringe el acceso a `localStorage`.
+2. **Restauración inteligente al iniciar**:
+   - Recuperación automática de las reglas y sincronización de `nextRuleId`, `nextRuleOrder` y la siguiente capa sugerida en el formulario.
+   - Si existen reglas activas guardadas que requieren una generación mayor a Nivel 2 (hasta Nivel 4), la aplicación inicia automáticamente en el nivel mínimo necesario para que el usuario vea sus reglas aplicadas de inmediato tras recargar.
+3. **Barra de estado y portabilidad en la pestaña Reglas**:
+   - Indicador visual de estado (**Guardado automático**, **Guardado**, **Restauradas (N)** o aviso si `localStorage` no está disponible).
+   - Botones rápidos **Exportar** (descarga `the-hat-reglas.json`), **Importar** (carga y persiste un `.json`) y **Limpiar** (con confirmación).
+
+---
+
 ## Iteración 5 — Sistema de capas (orden de superposición) para reglas de selección
 
 ### Objetivo

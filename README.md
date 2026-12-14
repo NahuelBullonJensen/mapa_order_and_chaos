@@ -62,6 +62,7 @@ Desde la pestaña **Reglas** del panel derecho se pueden crear, editar, activar/
 - **Color superpuesto**: selector de color libre + control de opacidad (`0%` a `100%`) dibujado sobre las metateselas coincidentes.
 - **Texto centrado en MAYÚSCULA IMPRENTA**: campo de texto convertido automáticamente a mayúscula imprenta y selector de color propio. Su tamaño se calcula geométricamente contra las aristas del polígono convexo (`H, T, P, F`) desde su centroide de área para ocupar **un solo renglón centrado** sin salirse nunca de los bordes de la metatesela.
 - **Capas de superposición (`Capa 1..99`)**: cada regla tiene un número de capa asignable desde el formulario o ajustable al instante con los botones **`▲` / `▼`** de la lista. **Mayor número de capa = arriba (se dibuja última)**, pintando cada regla completa (color + contorno + texto) en orden estricto de capa ascendente para que las capas superiores prevalezcan siempre sobre las inferiores. La lista visualiza las reglas de arriba hacia abajo en el mismo orden de superposición (estilo editor gráfico).
+- **Persistencia automática y respaldo JSON**: todas las reglas (incluidas sus capas, colores, opacidad, textos y estado activo/inactivo) se guardan automáticamente en `localStorage` (`the_hat_selection_rules_v1`) y se restauran al recargar la página. Además se incluyen botones rápidos para **Exportar** e **Importar** archivos `.json` y **Limpiar** todas las reglas.
 - **Ayuda inteligente de nivel**: cada regla muestra en vivo cuántas metateselas selecciona y, si la generación actual aún es menor a la necesaria para ver coincidencias, ofrece un acceso rápido (`Niv. X`) para expandir directamente a ese nivel.
 
 ---
@@ -105,6 +106,7 @@ El detalle paso a paso de cada iteración se mantiene en [CHANGELOG.md](CHANGELO
 - **Iteración 3**: Grillas superpuestas activables/desactivables por nivel de metatesela (`T₁..F₁` magenta, `T₂..F₂` cian, `T₃..F₃` verde, `T₄..F₄` amarillo) con progresión de grosor +15% por nivel (`1.15^n`) y soporte hasta Generación 5 (`54.289` teselas).
 - **Iteración 4**: Sistema de reglas de selección jerárquica (por ej. `H₁` dentro de `T₃`), capas de color personalizadas con opacidad regulable, texto en mayúscula imprenta con color propio y autoajuste geométrico exacto en un solo renglón centrado dentro de cada metatesela, y panel derecho con pestañas **Reglas / Referencias**.
 - **Iteración 5**: Sistema de capas (`1..99`) para las reglas de selección con orden estricto de pintado por capa (color + contorno + texto de menor a mayor capa), botones rápidos `▲` / `▼`, indicador visual de capa (`C1`, `C2`...) y ordenamiento de la lista de arriba hacia abajo (arriba = se dibuja última).
+- **Iteración 6**: Persistencia automática de reglas en `localStorage` con validación/sanitización defensiva al recargar la página, auto-ajuste de generación inicial para mostrar las reglas restauradas, indicador de estado de guardado y respaldo portable mediante **Exportar / Importar JSON** y **Limpiar**.
 
 ---
 
