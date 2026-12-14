@@ -7,7 +7,7 @@
   <style>
     :root {
       --bg-canvas: #0b0d12;
-      --panel-bg: rgba(18, 22, 30, 0.86);
+      --panel-bg: rgba(18, 22, 30, 0.88);
       --panel-border: rgba(255, 255, 255, 0.09);
       --surface: rgba(255, 255, 255, 0.05);
       --surface-hover: rgba(255, 255, 255, 0.11);
@@ -54,12 +54,10 @@
       cursor: grabbing;
     }
 
-    /* Panel de control principal */
+    /* Paneles flotantes oscuros */
     .panel {
       position: fixed;
       top: 18px;
-      left: 18px;
-      width: 300px;
       background: var(--panel-bg);
       border: 1px solid var(--panel-border);
       border-radius: var(--radius-lg);
@@ -69,8 +67,22 @@
       padding: 16px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 13px;
       z-index: 10;
+    }
+
+    .panel-controls {
+      left: 18px;
+      width: 300px;
+      max-height: calc(100vh - 36px);
+      overflow-y: auto;
+    }
+
+    .panel-legend {
+      right: 18px;
+      width: 284px;
+      max-height: calc(100vh - 80px);
+      overflow-y: auto;
     }
 
     .panel-header {
@@ -80,8 +92,9 @@
       gap: 8px;
     }
 
-    .title-group h1 {
-      font-size: 15px;
+    .title-group h1,
+    .title-group h2 {
+      font-size: 14.5px;
       font-weight: 600;
       letter-spacing: -0.01em;
       color: var(--text-primary);
@@ -124,7 +137,8 @@
       gap: 8px;
     }
 
-    .label-row label {
+    .label-row label,
+    .section-label {
       font-size: 12px;
       font-weight: 500;
       color: var(--text-secondary);
@@ -242,11 +256,12 @@
     }
 
     button.active {
-      background: rgba(255, 255, 255, 0.16);
-      border-color: rgba(255, 255, 255, 0.36);
+      background: rgba(255, 255, 255, 0.17);
+      border-color: rgba(255, 255, 255, 0.42);
+      color: #ffffff;
     }
 
-    /* Toggle simple */
+    /* Toggles */
     .toggle-row {
       display: flex;
       align-items: center;
@@ -254,6 +269,7 @@
       font-size: 12px;
       color: var(--text-secondary);
       cursor: pointer;
+      gap: 8px;
     }
 
     .toggle-row input {
@@ -261,6 +277,112 @@
       width: 14px;
       height: 14px;
       cursor: pointer;
+    }
+
+    /* Tarjetas de referencias H0, T0, F0, P0 */
+    .legend-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .meta-card {
+      display: grid;
+      grid-template-columns: 74px 1fr;
+      gap: 10px;
+      align-items: center;
+      padding: 8px;
+      border-radius: var(--radius-md);
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease;
+      text-align: left;
+    }
+
+    .meta-card:hover {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+
+    .meta-card.selected {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.48);
+    }
+
+    .meta-preview {
+      width: 74px;
+      height: 58px;
+      border-radius: 7px;
+      background: #0f131b;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: block;
+    }
+
+    .meta-info {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .meta-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .meta-name {
+      font-size: 13px;
+      font-weight: 650;
+      color: var(--text-primary);
+      letter-spacing: 0.01em;
+    }
+
+    .meta-count {
+      font-size: 11px;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .meta-desc {
+      font-size: 11px;
+      line-height: 1.35;
+      color: var(--text-secondary);
+    }
+
+    .swatch-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 2px;
+      flex-wrap: wrap;
+    }
+
+    .swatch-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.5px;
+      color: var(--text-secondary);
+    }
+
+    .swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 3px;
+      border: 1px solid rgba(0, 0, 0, 0.7);
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22);
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    .legend-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.35;
     }
 
     /* Barra inferior de estado y ayuda */
@@ -294,14 +416,32 @@
       font-variant-numeric: tabular-nums;
     }
 
-    @media (max-width: 600px) {
-      .panel {
-        width: calc(100vw - 24px);
-        left: 12px;
-        top: 12px;
+    @media (max-width: 920px) {
+      .panel-legend {
+        top: auto;
+        bottom: 12px;
+        right: 12px;
+        width: 260px;
+        max-height: 44vh;
       }
       .hud-bottom {
         display: none;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .panel-controls {
+        width: calc(100vw - 24px);
+        left: 12px;
+        top: 12px;
+        max-height: 46vh;
+      }
+      .panel-legend {
+        width: calc(100vw - 24px);
+        left: 12px;
+        right: 12px;
+        bottom: 12px;
+        max-height: 36vh;
       }
     }
   </style>
@@ -309,13 +449,14 @@
 <body>
   <canvas id="viewport"></canvas>
 
-  <aside class="panel" aria-label="Controles del teselado The Hat">
+  <!-- Panel izquierdo: Controles -->
+  <aside class="panel panel-controls" aria-label="Controles del teselado The Hat">
     <div class="panel-header">
       <div class="title-group">
         <h1>The Hat</h1>
         <p>Teselado aperiódico (monotesela)</p>
       </div>
-      <span class="badge">Iteración 1</span>
+      <span class="badge">Iteración 2</span>
     </div>
 
     <div class="divider"></div>
@@ -325,7 +466,7 @@
       <div class="label-row">
         <label for="tileCountSlider">Cantidad de teselas</label>
         <span class="metric-value">
-          <span id="tileCountValue">1</span>
+          <span id="tileCountValue">4</span>
           <span class="metric-sub" id="tileMaxValue">/ 25</span>
         </span>
       </div>
@@ -335,7 +476,7 @@
         min="1"
         max="25"
         step="1"
-        value="1"
+        value="4"
       />
       <div class="btn-row cols-4">
         <button id="btnSub10" title="Quitar 10 teselas">-10</button>
@@ -361,6 +502,25 @@
 
     <div class="divider"></div>
 
+    <!-- Apariencia y referencias sobre el lienzo -->
+    <section class="control-section">
+      <span class="section-label">Visualización</span>
+      <div class="btn-row cols-2">
+        <button id="btnModeMeta" class="active" title="Colorear según metateselas H0, T0, F0, P0">Colores H₀ T₀ F₀ P₀</button>
+        <button id="btnModeWhite" title="Mostrar todas las teselas en blanco con bordes negros">Blanco clásico</button>
+      </div>
+      <label class="toggle-row">
+        <span>Contornos de metateselas (H₀ T₀ F₀ P₀)</span>
+        <input id="chkMetaOutlines" type="checkbox" checked />
+      </label>
+      <label class="toggle-row">
+        <span>Etiquetas en metateselas</span>
+        <input id="chkMetaLabels" type="checkbox" checked />
+      </label>
+    </section>
+
+    <div class="divider"></div>
+
     <!-- Navegación y vista -->
     <section class="control-section">
       <div class="btn-row cols-3">
@@ -373,6 +533,81 @@
         <input id="chkAutoFit" type="checkbox" checked />
       </label>
     </section>
+  </aside>
+
+  <!-- Panel derecho: Referencias de metateselas H0, T0, F0, P0 -->
+  <aside class="panel panel-legend" aria-label="Referencias de metateselas base">
+    <div class="panel-header">
+      <div class="title-group">
+        <h2>Referencias de Metateselas</h2>
+        <p>Clústeres base H₀, T₀, F₀ y P₀</p>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="legend-list" id="legendList">
+      <button type="button" class="meta-card" data-meta="H0">
+        <canvas class="meta-preview" data-preview="H0"></canvas>
+        <div class="meta-info">
+          <div class="meta-title-row">
+            <span class="meta-name">H₀</span>
+            <span class="meta-count" id="count-H0">4 tes.</span>
+          </div>
+          <span class="meta-desc">4 teselas (1 antitesela + 3)</span>
+          <div class="swatch-row">
+            <span class="swatch-pill"><span class="swatch" style="background:#2563eb"></span>Antitesela</span>
+            <span class="swatch-pill"><span class="swatch" style="background:#9ca3af"></span>3 grises</span>
+          </div>
+        </div>
+      </button>
+
+      <button type="button" class="meta-card" data-meta="T0">
+        <canvas class="meta-preview" data-preview="T0"></canvas>
+        <div class="meta-info">
+          <div class="meta-title-row">
+            <span class="meta-name">T₀</span>
+            <span class="meta-count" id="count-T0">0 tes.</span>
+          </div>
+          <span class="meta-desc">1 tesela (triángulo base)</span>
+          <div class="swatch-row">
+            <span class="swatch-pill"><span class="swatch" style="background:#ffffff"></span>Blanco</span>
+          </div>
+        </div>
+      </button>
+
+      <button type="button" class="meta-card" data-meta="F0">
+        <canvas class="meta-preview" data-preview="F0"></canvas>
+        <div class="meta-info">
+          <div class="meta-title-row">
+            <span class="meta-name">F₀</span>
+            <span class="meta-count" id="count-F0">0 tes.</span>
+          </div>
+          <span class="meta-desc">2 teselas (pentágono base)</span>
+          <div class="swatch-row">
+            <span class="swatch-pill"><span class="swatch" style="background:#8b5a2b"></span>Marrón</span>
+          </div>
+        </div>
+      </button>
+
+      <button type="button" class="meta-card" data-meta="P0">
+        <canvas class="meta-preview" data-preview="P0"></canvas>
+        <div class="meta-info">
+          <div class="meta-title-row">
+            <span class="meta-name">P₀</span>
+            <span class="meta-count" id="count-P0">0 tes.</span>
+          </div>
+          <span class="meta-desc">2 teselas (paralelogramo)</span>
+          <div class="swatch-row">
+            <span class="swatch-pill"><span class="swatch" style="background:#e0a922"></span>Dorado</span>
+          </div>
+        </div>
+      </button>
+    </div>
+
+    <p class="legend-hint">
+      Pasá el cursor o hacé clic sobre una metatesela para resaltarla en el teselado.
+    </p>
   </aside>
 
   <div class="hud-bottom" aria-live="polite">
@@ -393,6 +628,35 @@
        Goodman-Strauss (2023), "An aperiodic monotile", y la implementación de
        referencia `isohedral/hatviz` de Craig S. Kaplan (BSD 3-Clause License).
        ========================================================================= */
+
+    // -------------------------------------------------------------------------
+    // 0. Paleta de colores y metadatos de las metateselas base (Iteración 2)
+    // -------------------------------------------------------------------------
+    const PALETTE = {
+      // Colores de relleno por tipo de tesela
+      tileFill: {
+        T:  '#ffffff', // T0 -> blanco
+        H1: '#2563eb', // H0 antitesela (reflejada) -> azul
+        H:  '#9ca3af', // H0 otras tres teselas -> gris
+        F:  '#8b5a2b', // F0 dos teselas -> marrón
+        P:  '#e0a922'  // P0 dos teselas -> dorado
+      },
+      // Color de contorno de referencia por metatesela base
+      metaOutline: {
+        H0: '#60a5fa',
+        T0: '#f8fafc',
+        F0: '#c08457',
+        P0: '#facc15'
+      },
+      // Mapeo etiqueta de tesela -> familia base
+      labelToMeta: {
+        H1: 'H0',
+        H:  'H0',
+        T:  'T0',
+        F:  'F0',
+        P:  'P0'
+      }
+    };
 
     // -------------------------------------------------------------------------
     // 1. Primitivas geométricas y transformaciones afines 2D
@@ -497,9 +761,10 @@
       }
 
       class MetaTile {
-        constructor(shape, width) {
+        constructor(shape, width, baseType = null) {
           this.shape = shape;
           this.width = width;
+          this.baseType = baseType; // 'H0' | 'T0' | 'P0' | 'F0' solo en nivel 0
           this.children = [];
           this.isLeaf = false;
         }
@@ -541,12 +806,12 @@
       const F_hat = new HatTile('F');
 
       function createBaseMetatiles() {
-        // Metatesela H (4 Hats: 3 sin reflejar + 1 reflejado H1)
+        // Metatesela H0 (4 Hats: 3 sin reflejar + 1 antitesela reflejada H1)
         const H_outline = [
           pt(0, 0), pt(4, 0), pt(4.5, HR3),
           pt(2.5, 5 * HR3), pt(1.5, 5 * HR3), pt(-0.5, HR3)
         ];
-        const H_init = new MetaTile(H_outline, 2);
+        const H_init = new MetaTile(H_outline, 2, 'H0');
         H_init.addChild(matchTwo(HAT_OUTLINE[5], HAT_OUTLINE[7], H_outline[5], H_outline[0]), H_hat);
         H_init.addChild(matchTwo(HAT_OUTLINE[9], HAT_OUTLINE[11], H_outline[1], H_outline[2]), H_hat);
         H_init.addChild(matchTwo(HAT_OUTLINE[5], HAT_OUTLINE[7], H_outline[3], H_outline[4]), H_hat);
@@ -556,15 +821,15 @@
         );
         H_init.recentre();
 
-        // Metatesela T (1 Hat)
+        // Metatesela T0 (1 Hat)
         const T_outline = [pt(0, 0), pt(3, 0), pt(1.5, 3 * HR3)];
-        const T_init = new MetaTile(T_outline, 2);
+        const T_init = new MetaTile(T_outline, 2, 'T0');
         T_init.addChild([0.5, 0, 0.5, 0, 0.5, HR3], T_hat);
         T_init.recentre();
 
-        // Metatesela P (2 Hats)
+        // Metatesela P0 (2 Hats)
         const P_outline = [pt(0, 0), pt(4, 0), pt(3, 2 * HR3), pt(-1, 2 * HR3)];
-        const P_init = new MetaTile(P_outline, 2);
+        const P_init = new MetaTile(P_outline, 2, 'P0');
         P_init.addChild([0.5, 0, 1.5, 0, 0.5, HR3], P_hat);
         P_init.addChild(
           mul(ttrans(0, 2 * HR3), mul([0.5, HR3, 0, -HR3, 0.5, 0], [0.5, 0, 0, 0, 0.5, 0])),
@@ -572,9 +837,9 @@
         );
         P_init.recentre();
 
-        // Metatesela F (2 Hats)
+        // Metatesela F0 (2 Hats)
         const F_outline = [pt(0, 0), pt(3, 0), pt(3.5, HR3), pt(3, 2 * HR3), pt(-1, 2 * HR3)];
-        const F_init = new MetaTile(F_outline, 2);
+        const F_init = new MetaTile(F_outline, 2, 'F0');
         F_init.addChild([0.5, 0, 1.5, 0, 0.5, HR3], F_hat);
         F_init.addChild(
           mul(ttrans(0, 2 * HR3), mul([0.5, HR3, 0, -HR3, 0.5, 0], [0.5, 0, 0, 0, 0.5, 0])),
@@ -706,8 +971,9 @@
       // Caché por nivel para no recalcular sustituciones ya generadas
       // Nivel 0 -> 4 teselas | Nivel 1 -> 25 | Nivel 2 -> 169 | Nivel 3 -> 1156 | Nivel 4 -> 7921
       const MAX_LEVEL = 4;
-      const metaCache = [createBaseMetatiles()];
-      const flattenedCache = new Map();
+      const baseMetas = createBaseMetatiles();
+      const metaCache = [baseMetas];
+      const levelDataCache = new Map();
 
       function ensureMetaLevel(level) {
         const clamped = Math.max(0, Math.min(MAX_LEVEL, level));
@@ -719,18 +985,73 @@
         return metaCache[clamped];
       }
 
-      // Aplana la jerarquía de H en el nivel dado en una lista de teselas
-      // ordenadas radialmente desde el centro para un crecimiento orgánico.
-      function getTilesForLevel(level) {
+      // Retorna las 4 metateselas base (H0, T0, F0, P0) ya aplanadas para renderizar miniaturas
+      function getBaseMetaPreviews() {
+        const map = {
+          H0: baseMetas[0],
+          T0: baseMetas[1],
+          P0: baseMetas[2],
+          F0: baseMetas[3]
+        };
+        const result = {};
+
+        for (const [type, meta] of Object.entries(map)) {
+          let minX = Infinity;
+          let maxX = -Infinity;
+          let minY = Infinity;
+          let maxY = -Infinity;
+
+          const outlineVerts = new Float64Array(meta.shape.length * 2);
+          for (let i = 0; i < meta.shape.length; ++i) {
+            const p = meta.shape[i];
+            outlineVerts[i * 2] = p.x;
+            outlineVerts[i * 2 + 1] = p.y;
+            if (p.x < minX) minX = p.x;
+            if (p.x > maxX) maxX = p.x;
+            if (p.y < minY) minY = p.y;
+            if (p.y > maxY) maxY = p.y;
+          }
+
+          const tiles = [];
+          for (const ch of meta.children) {
+            const T = ch.T;
+            const verts = new Float64Array(HAT_OUTLINE.length * 2);
+            for (let i = 0; i < HAT_OUTLINE.length; ++i) {
+              const p = HAT_OUTLINE[i];
+              const vx = T[0] * p.x + T[1] * p.y + T[2];
+              const vy = T[3] * p.x + T[4] * p.y + T[5];
+              verts[i * 2] = vx;
+              verts[i * 2 + 1] = vy;
+              if (vx < minX) minX = vx;
+              if (vx > maxX) maxX = vx;
+              if (vy < minY) minY = vy;
+              if (vy > maxY) maxY = vy;
+            }
+            tiles.push({ label: ch.geom.label, verts });
+          }
+
+          result[type] = {
+            type,
+            outlineVerts,
+            tiles,
+            bounds: { minX, maxX, minY, maxY }
+          };
+        }
+        return result;
+      }
+
+      // Aplana tanto las teselas individuales como las metateselas base (H0, T0, F0, P0)
+      function getLevelData(level) {
         const clamped = Math.max(0, Math.min(MAX_LEVEL, level));
-        if (flattenedCache.has(clamped)) {
-          return flattenedCache.get(clamped);
+        if (levelDataCache.has(clamped)) {
+          return levelDataCache.get(clamped);
         }
 
         const [rootH] = ensureMetaLevel(clamped);
         const rawTiles = [];
+        const baseMetaInstances = [];
 
-        function collect(node, T) {
+        function collect(node, T, parentMetaId) {
           if (node.isLeaf) {
             const verts = new Float64Array(HAT_OUTLINE.length * 2);
             let cx = 0;
@@ -759,6 +1080,8 @@
             const det = T[0] * T[4] - T[1] * T[3];
             rawTiles.push({
               label: node.label,
+              metaType: PALETTE.labelToMeta[node.label],
+              metaId: parentMetaId,
               isReflected: det < 0,
               matrix: T,
               verts,
@@ -772,12 +1095,54 @@
             return;
           }
 
+          let currentMetaId = parentMetaId;
+          if (node.baseType) {
+            currentMetaId = baseMetaInstances.length;
+            const shapeVerts = new Float64Array(node.shape.length * 2);
+            let cx = 0;
+            let cy = 0;
+            let minX = Infinity;
+            let maxX = -Infinity;
+            let minY = Infinity;
+            let maxY = -Infinity;
+
+            for (let i = 0; i < node.shape.length; ++i) {
+              const p = node.shape[i];
+              const vx = T[0] * p.x + T[1] * p.y + T[2];
+              const vy = T[3] * p.x + T[4] * p.y + T[5];
+              shapeVerts[i * 2] = vx;
+              shapeVerts[i * 2 + 1] = vy;
+              cx += vx;
+              cy += vy;
+              if (vx < minX) minX = vx;
+              if (vx > maxX) maxX = vx;
+              if (vy < minY) minY = vy;
+              if (vy > maxY) maxY = vy;
+            }
+            cx /= node.shape.length;
+            cy /= node.shape.length;
+
+            baseMetaInstances.push({
+              id: currentMetaId,
+              type: node.baseType,
+              verts: shapeVerts,
+              cx,
+              cy,
+              minX,
+              maxX,
+              minY,
+              maxY,
+              minTileIndex: Infinity,
+              maxTileIndex: -1
+            });
+          }
+
           for (const ch of node.children) {
-            collect(ch.geom, mul(T, ch.T));
+            collect(ch.geom, mul(T, ch.T), currentMetaId);
           }
         }
 
-        collect(rootH, IDENT);
+        collect(rootH, IDENT, -1);
 
         // Centramos el ordenamiento radial en el centroide global del parche
         let gcx = 0;
@@ -789,8 +1154,6 @@
         gcx /= rawTiles.length;
         gcy /= rawTiles.length;
 
-        // Desplazamos todas las teselas para que la tesela #1 (la más cercana al centro)
-        // quede exactamente centrada en el origen del mundo (0, 0)
         rawTiles.sort((a, b) => {
           const da = Math.hypot(a.cx - gcx, a.cy - gcy);
           const db = Math.hypot(b.cx - gcx, b.cy - gcy);
@@ -800,8 +1163,10 @@
           return aa - ab;
         });
 
+        // Desplazamos todas las coordenadas para anclar la tesela #1 en (0, 0)
         const anchorX = rawTiles[0].cx;
         const anchorY = rawTiles[0].cy;
+
         for (let idx = 0; idx < rawTiles.length; ++idx) {
           const t = rawTiles[idx];
           t.id = idx;
@@ -815,15 +1180,36 @@
             t.verts[i] -= anchorX;
             t.verts[i + 1] -= anchorY;
           }
+
+          if (t.metaId >= 0) {
+            const m = baseMetaInstances[t.metaId];
+            if (idx < m.minTileIndex) m.minTileIndex = idx;
+            if (idx > m.maxTileIndex) m.maxTileIndex = idx;
+          }
         }
 
-        flattenedCache.set(clamped, rawTiles);
-        return rawTiles;
+        for (const m of baseMetaInstances) {
+          m.cx -= anchorX;
+          m.cy -= anchorY;
+          m.minX -= anchorX;
+          m.maxX -= anchorX;
+          m.minY -= anchorY;
+          m.maxY -= anchorY;
+          for (let i = 0; i < m.verts.length; i += 2) {
+            m.verts[i] -= anchorX;
+            m.verts[i + 1] -= anchorY;
+          }
+        }
+
+        const data = { tiles: rawTiles, baseMetas: baseMetaInstances };
+        levelDataCache.set(clamped, data);
+        return data;
       }
 
       return {
         MAX_LEVEL,
-        getTilesForLevel
+        getLevelData,
+        getBaseMetaPreviews
       };
     })();
 
@@ -832,18 +1218,11 @@
     // -------------------------------------------------------------------------
     class ViewportCamera {
       constructor() {
-        this.x = 0;      // centro de cámara en coordenadas de mundo
+        this.x = 0;
         this.y = 0;
-        this.scale = 34; // píxeles por unidad de mundo
+        this.scale = 34;
         this.minScale = 1.5;
         this.maxScale = 260;
-      }
-
-      worldToScreen(wx, wy, width, height) {
-        return {
-          x: width * 0.5 + (wx - this.x) * this.scale,
-          y: height * 0.5 - (wy - this.y) * this.scale // eje Y matemático hacia arriba
-        };
       }
 
       screenToWorld(sx, sy, width, height) {
@@ -866,14 +1245,15 @@
         this.y += before.y - after.y;
       }
 
-      fitBounds(bounds, width, height, paddingLeft = 340, padding = 48) {
+      fitBounds(bounds, width, height, paddingLeft = 336, paddingRight = 320, paddingY = 48) {
         const bw = Math.max(bounds.maxX - bounds.minX, 1);
         const bh = Math.max(bounds.maxY - bounds.minY, 1);
 
-        // En pantallas angostas no reservamos margen lateral para el panel
-        const leftReserve = width > 720 ? paddingLeft : padding;
-        const availW = Math.max(width - leftReserve - padding, 120);
-        const availH = Math.max(height - padding * 2, 120);
+        // En pantallas anchas centramos en el espacio libre entre ambos paneles
+        const leftReserve = width > 920 ? paddingLeft : (width > 640 ? 320 : 28);
+        const rightReserve = width > 920 ? paddingRight : 28;
+        const availW = Math.max(width - leftReserve - rightReserve, 120);
+        const availH = Math.max(height - paddingY * 2, 120);
 
         const targetScale = Math.min(availW / bw, availH / bh);
         this.scale = Math.max(this.minScale, Math.min(120, targetScale));
@@ -881,16 +1261,14 @@
         const centerWorldX = (bounds.minX + bounds.maxX) * 0.5;
         const centerWorldY = (bounds.minY + bounds.maxY) * 0.5;
 
-        // Desplazamos el centro de cámara para que el parche quede centrado
-        // en el área libre a la derecha del panel
-        const visualCenterOffsetPx = (leftReserve - padding) * 0.5;
+        const visualCenterOffsetPx = (leftReserve - rightReserve) * 0.5;
         this.x = centerWorldX - visualCenterOffsetPx / this.scale;
         this.y = centerWorldY;
       }
     }
 
     // -------------------------------------------------------------------------
-    // 4. Renderizador HTML5 Canvas (teselas blancas, bordes negros, HiDPI)
+    // 4. Renderizador HTML5 Canvas (colores por metatesela, contornos y etiquetas)
     // -------------------------------------------------------------------------
     class CanvasRenderer {
       constructor(canvas) {
@@ -909,10 +1287,29 @@
         this.canvas.height = Math.round(this.height * this.dpr);
       }
 
-      render(tiles, visibleCount, camera) {
+      drawTileListPath(ctx, list) {
+        ctx.beginPath();
+        for (let i = 0; i < list.length; ++i) {
+          const v = list[i].verts;
+          ctx.moveTo(v[0], v[1]);
+          for (let j = 2; j < v.length; j += 2) {
+            ctx.lineTo(v[j], v[j + 1]);
+          }
+          ctx.closePath();
+        }
+      }
+
+      render(levelData, visibleCount, camera, options) {
         const ctx = this.ctx;
         const w = this.width;
         const h = this.height;
+        const { tiles, baseMetas } = levelData;
+        const {
+          colorMode,
+          showMetaOutlines,
+          showMetaLabels,
+          highlightMeta
+        } = options;
 
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
@@ -920,7 +1317,7 @@
         ctx.fillStyle = '#0b0d12';
         ctx.fillRect(0, 0, w, h);
 
-        // Límites del viewport en coordenadas de mundo (para frustum culling)
+        // Frustum culling en coordenadas de mundo
         const halfW = (w * 0.5) / camera.scale;
         const halfH = (h * 0.5) / camera.scale;
         const viewMinX = camera.x - halfW;
@@ -928,26 +1325,24 @@
         const viewMinY = camera.y - halfH;
         const viewMaxY = camera.y + halfH;
 
-        // Transformación mundo -> pantalla (con inversión del eje Y)
         ctx.save();
         ctx.translate(w * 0.5, h * 0.5);
         ctx.scale(camera.scale, -camera.scale);
         ctx.translate(-camera.x, -camera.y);
 
-        // Estilo Iteración 1: relleno blanco puro y bordes negros nítidos
-        ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = '#000000';
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
-        // Grosor en píxeles de pantalla entre 0.75px y 2.2px según el zoom
         const screenStrokePx = Math.max(0.75, Math.min(2.2, camera.scale * 0.055));
-        ctx.lineWidth = screenStrokePx / camera.scale;
+        const tileLineWidth = screenStrokePx / camera.scale;
 
         const count = Math.min(visibleCount, tiles.length);
 
-        // Dibujamos en un solo path por lote cuando es grande o individualmente
-        // (en un solo path de relleno + trazo es muy rápido y evita artefactos)
-        ctx.beginPath();
+        // Agrupamos teselas visibles por color (y por estado de resaltado)
+        const groups = {
+          normal: { T: [], H1: [], H: [], F: [], P: [] },
+          dimmed: { T: [], H1: [], H: [], F: [], P: [] }
+        };
+
         for (let i = 0; i < count; ++i) {
           const t = tiles[i];
           if (
@@ -956,22 +1351,210 @@
           ) {
             continue;
           }
+          const isDimmed = highlightMeta && t.metaType !== highlightMeta;
+          (isDimmed ? groups.dimmed : groups.normal)[t.label].push(t);
+        }
+
+        const labelOrder = ['T', 'H', 'H1', 'F', 'P'];
+
+        // 1) Dibujamos primero las teselas atenuadas (si hay resaltado activo)
+        if (highlightMeta) {
+          ctx.save();
+          ctx.globalAlpha = 0.22;
+          ctx.strokeStyle = '#000000';
+          ctx.lineWidth = tileLineWidth;
+          for (const lbl of labelOrder) {
+            const list = groups.dimmed[lbl];
+            if (list.length === 0) continue;
+            ctx.fillStyle = colorMode === 'meta' ? PALETTE.tileFill[lbl] : '#ffffff';
+            this.drawTileListPath(ctx, list);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        // 2) Dibujamos las teselas principales (o resaltadas)
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = tileLineWidth;
+        for (const lbl of labelOrder) {
+          const list = groups.normal[lbl];
+          if (list.length === 0) continue;
+          ctx.fillStyle = colorMode === 'meta' ? PALETTE.tileFill[lbl] : '#ffffff';
+          this.drawTileListPath(ctx, list);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // 3) Contornos de referencia de metateselas base H0, T0, F0, P0
+        const visibleCompleteMetas = [];
+        if (showMetaOutlines || showMetaLabels) {
+          for (let i = 0; i < baseMetas.length; ++i) {
+            const m = baseMetas[i];
+            if (m.maxTileIndex >= count) continue; // Solo metateselas completas visibles
+            if (
+              m.maxX < viewMinX || m.minX > viewMaxX ||
+              m.maxY < viewMinY || m.minY > viewMaxY
+            ) {
+              continue;
+            }
+            visibleCompleteMetas.push(m);
+          }
+        }
+
+        if (showMetaOutlines && visibleCompleteMetas.length > 0) {
+          const metaTypes = ['H0', 'T0', 'F0', 'P0'];
+          const metaLineWidth = Math.max(1.5, Math.min(3.2, camera.scale * 0.085)) / camera.scale;
+          const haloLineWidth = metaLineWidth * 2.1;
+
+          for (const type of metaTypes) {
+            const isDimmed = highlightMeta && type !== highlightMeta;
+            ctx.save();
+            ctx.globalAlpha = isDimmed ? 0.16 : 0.95;
+            ctx.beginPath();
+            let hasAny = false;
+            for (let i = 0; i < visibleCompleteMetas.length; ++i) {
+              const m = visibleCompleteMetas[i];
+              if (m.type !== type) continue;
+              hasAny = true;
+              const v = m.verts;
+              ctx.moveTo(v[0], v[1]);
+              for (let j = 2; j < v.length; j += 2) {
+                ctx.lineTo(v[j], v[j + 1]);
+              }
+              ctx.closePath();
+            }
+            if (hasAny) {
+              // Halo oscuro para contrastar incluso sobre teselas blancas (T0)
+              ctx.strokeStyle = 'rgba(11, 13, 18, 0.85)';
+              ctx.lineWidth = haloLineWidth;
+              ctx.stroke();
+              // Trazo principal de referencia de la metatesela
+              ctx.strokeStyle = PALETTE.metaOutline[type];
+              ctx.lineWidth = metaLineWidth;
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+        }
+
+        ctx.restore();
+
+        // 4) Etiquetas de metateselas base (en coordenadas de pantalla para texto nítido)
+        if (showMetaLabels && visibleCompleteMetas.length > 0 && camera.scale >= 12) {
+          const fontSize = Math.max(10, Math.min(14, Math.round(camera.scale * 0.34)));
+          ctx.save();
+          ctx.font = `700 ${fontSize}px -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+
+          const labelPretty = { H0: 'H₀', T0: 'T₀', F0: 'F₀', P0: 'P₀' };
+
+          for (let i = 0; i < visibleCompleteMetas.length; ++i) {
+            const m = visibleCompleteMetas[i];
+            if (highlightMeta && m.type !== highlightMeta) continue;
+
+            const sx = w * 0.5 + (m.cx - camera.x) * camera.scale;
+            const sy = h * 0.5 - (m.cy - camera.y) * camera.scale;
+            const text = labelPretty[m.type];
+
+            // Pastilla oscura sutil detrás de la etiqueta para garantizar contraste
+            const padX = 5;
+            const boxH = fontSize + 5;
+            const boxW = ctx.measureText(text).width + padX * 2;
+
+            ctx.fillStyle = 'rgba(11, 13, 18, 0.82)';
+            ctx.strokeStyle = PALETTE.metaOutline[m.type];
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            if (typeof ctx.roundRect === 'function') {
+              ctx.roundRect(sx - boxW * 0.5, sy - boxH * 0.5, boxW, boxH, 5);
+            } else {
+              ctx.rect(sx - boxW * 0.5, sy - boxH * 0.5, boxW, boxH);
+            }
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(text, sx, sy + 0.5);
+          }
+
+          ctx.restore();
+        }
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. Renderizador de miniaturas reales para el panel de Referencias
+    // -------------------------------------------------------------------------
+    function renderMetaPreviews() {
+      const previews = HatEngine.getBaseMetaPreviews();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      document.querySelectorAll('canvas.meta-preview').forEach((canvas) => {
+        const type = canvas.dataset.preview;
+        const data = previews[type];
+        if (!data) return;
+
+        const cssW = 74;
+        const cssH = 58;
+        canvas.width = Math.round(cssW * dpr);
+        canvas.height = Math.round(cssH * dpr);
+
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.fillStyle = '#0f131b';
+        ctx.fillRect(0, 0, cssW, cssH);
+
+        const { minX, maxX, minY, maxY } = data.bounds;
+        const bw = Math.max(maxX - minX, 0.5);
+        const bh = Math.max(maxY - minY, 0.5);
+        const pad = 7;
+        const scale = Math.min((cssW - pad * 2) / bw, (cssH - pad * 2) / bh);
+        const cx = (minX + maxX) * 0.5;
+        const cy = (minY + maxY) * 0.5;
+
+        ctx.save();
+        ctx.translate(cssW * 0.5, cssH * 0.5);
+        ctx.scale(scale, -scale);
+        ctx.translate(-cx, -cy);
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+
+        // Teselas del clúster con sus colores reales y borde negro
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 1.1 / scale;
+        for (const t of data.tiles) {
           const v = t.verts;
+          ctx.fillStyle = PALETTE.tileFill[t.label];
+          ctx.beginPath();
           ctx.moveTo(v[0], v[1]);
           for (let j = 2; j < v.length; j += 2) {
             ctx.lineTo(v[j], v[j + 1]);
           }
           ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
         }
-        ctx.fill();
+
+        // Contorno de la metatesela base
+        const ov = data.outlineVerts;
+        ctx.strokeStyle = PALETTE.metaOutline[type];
+        ctx.lineWidth = 1.5 / scale;
+        ctx.beginPath();
+        ctx.moveTo(ov[0], ov[1]);
+        for (let j = 2; j < ov.length; j += 2) {
+          ctx.lineTo(ov[j], ov[j + 1]);
+        }
+        ctx.closePath();
         ctx.stroke();
 
         ctx.restore();
-      }
+      });
     }
 
     // -------------------------------------------------------------------------
-    // 5. Estado de aplicación e interacción
+    // 6. Estado de aplicación e interacción
     // -------------------------------------------------------------------------
     (() => {
       const canvas = document.getElementById('viewport');
@@ -989,20 +1572,40 @@
         btnAdd10: document.getElementById('btnAdd10'),
         btnLevelDown: document.getElementById('btnLevelDown'),
         btnLevelUp: document.getElementById('btnLevelUp'),
+        btnModeMeta: document.getElementById('btnModeMeta'),
+        btnModeWhite: document.getElementById('btnModeWhite'),
+        chkMetaOutlines: document.getElementById('chkMetaOutlines'),
+        chkMetaLabels: document.getElementById('chkMetaLabels'),
         btnZoomIn: document.getElementById('btnZoomIn'),
         btnZoomOut: document.getElementById('btnZoomOut'),
         btnFit: document.getElementById('btnFit'),
         chkAutoFit: document.getElementById('chkAutoFit'),
-        zoomReadout: document.getElementById('zoomReadout')
+        zoomReadout: document.getElementById('zoomReadout'),
+        metaCards: Array.from(document.querySelectorAll('.meta-card')),
+        metaCounts: {
+          H0: document.getElementById('count-H0'),
+          T0: document.getElementById('count-T0'),
+          F0: document.getElementById('count-F0'),
+          P0: document.getElementById('count-P0')
+        }
       };
 
       const state = {
-        level: 1,         // Nivel 1 ofrece hasta 25 teselas de entrada
-        visibleCount: 1,  // Comenzamos con 1 tesela (o se puede aumentar inmediatamente)
-        tiles: [],
+        level: 1,
+        visibleCount: 25,
+        levelData: null,
         autoFit: true,
+        colorMode: 'meta',      // 'meta' | 'white'
+        showMetaOutlines: true,
+        showMetaLabels: true,
+        selectedMeta: null,     // clic fijado en tarjeta de referencia
+        hoveredMeta: null,      // hover temporal en tarjeta de referencia
         needsRender: true
       };
+
+      function getActiveHighlight() {
+        return state.hoveredMeta || state.selectedMeta;
+      }
 
       function computeVisibleBounds(tiles, count) {
         let minX = Infinity;
@@ -1020,8 +1623,20 @@
         return { minX, maxX, minY, maxY };
       }
 
+      function updateMetaCounts() {
+        const counts = { H0: 0, T0: 0, F0: 0, P0: 0 };
+        const tiles = state.levelData.tiles;
+        const n = Math.min(state.visibleCount, tiles.length);
+        for (let i = 0; i < n; ++i) {
+          counts[tiles[i].metaType] += 1;
+        }
+        for (const key of ['H0', 'T0', 'F0', 'P0']) {
+          ui.metaCounts[key].textContent = `${counts[key].toLocaleString('es-AR')} tes.`;
+        }
+      }
+
       function syncUI() {
-        const maxCount = state.tiles.length;
+        const maxCount = state.levelData.tiles.length;
         ui.slider.max = String(maxCount);
         ui.slider.value = String(state.visibleCount);
         ui.countValue.textContent = state.visibleCount.toLocaleString('es-AR');
@@ -1036,12 +1651,23 @@
         ui.btnLevelUp.disabled = state.level >= HatEngine.MAX_LEVEL;
         ui.chkAutoFit.checked = state.autoFit;
 
+        ui.btnModeMeta.classList.toggle('active', state.colorMode === 'meta');
+        ui.btnModeWhite.classList.toggle('active', state.colorMode === 'white');
+        ui.chkMetaOutlines.checked = state.showMetaOutlines;
+        ui.chkMetaLabels.checked = state.showMetaLabels;
+
+        ui.metaCards.forEach((card) => {
+          card.classList.toggle('selected', card.dataset.meta === state.selectedMeta);
+        });
+
+        updateMetaCounts();
+
         const zoomPct = Math.round((camera.scale / 34) * 100);
         ui.zoomReadout.textContent = `${zoomPct}%`;
       }
 
       function fitCurrentView() {
-        const bounds = computeVisibleBounds(state.tiles, state.visibleCount);
+        const bounds = computeVisibleBounds(state.levelData.tiles, state.visibleCount);
         camera.fitBounds(bounds, renderer.width, renderer.height);
         syncUI();
         requestRender();
@@ -1050,12 +1676,12 @@
       function setLevel(newLevel, showAllInLevel = false) {
         const clamped = Math.max(0, Math.min(HatEngine.MAX_LEVEL, newLevel));
         state.level = clamped;
-        state.tiles = HatEngine.getTilesForLevel(clamped);
+        state.levelData = HatEngine.getLevelData(clamped);
 
         if (showAllInLevel) {
-          state.visibleCount = state.tiles.length;
+          state.visibleCount = state.levelData.tiles.length;
         } else {
-          state.visibleCount = Math.max(1, Math.min(state.visibleCount, state.tiles.length));
+          state.visibleCount = Math.max(1, Math.min(state.visibleCount, state.levelData.tiles.length));
         }
 
         if (state.autoFit) {
@@ -1069,14 +1695,12 @@
       function setVisibleCount(newCount) {
         let target = Math.max(1, Math.round(newCount));
 
-        // Si el usuario pide más teselas que el nivel actual y aún hay niveles disponibles,
-        // expandimos automáticamente la generación de sustitución.
-        while (target > state.tiles.length && state.level < HatEngine.MAX_LEVEL) {
+        while (target > state.levelData.tiles.length && state.level < HatEngine.MAX_LEVEL) {
           state.level += 1;
-          state.tiles = HatEngine.getTilesForLevel(state.level);
+          state.levelData = HatEngine.getLevelData(state.level);
         }
 
-        state.visibleCount = Math.min(target, state.tiles.length);
+        state.visibleCount = Math.min(target, state.levelData.tiles.length);
 
         if (state.autoFit) {
           fitCurrentView();
@@ -1095,22 +1719,65 @@
 
       function frame() {
         state.needsRender = false;
-        renderer.render(state.tiles, state.visibleCount, camera);
+        renderer.render(state.levelData, state.visibleCount, camera, {
+          colorMode: state.colorMode,
+          showMetaOutlines: state.showMetaOutlines,
+          showMetaLabels: state.showMetaLabels,
+          highlightMeta: getActiveHighlight()
+        });
       }
 
-      // Eventos de UI
-      ui.slider.addEventListener('input', (e) => {
-        setVisibleCount(Number(e.target.value));
-      });
-
+      // Eventos de UI — Cantidad y niveles
+      ui.slider.addEventListener('input', (e) => setVisibleCount(Number(e.target.value)));
       ui.btnAdd1.addEventListener('click', () => setVisibleCount(state.visibleCount + 1));
       ui.btnAdd10.addEventListener('click', () => setVisibleCount(state.visibleCount + 10));
       ui.btnSub1.addEventListener('click', () => setVisibleCount(state.visibleCount - 1));
       ui.btnSub10.addEventListener('click', () => setVisibleCount(state.visibleCount - 10));
-
       ui.btnLevelUp.addEventListener('click', () => setLevel(state.level + 1, true));
       ui.btnLevelDown.addEventListener('click', () => setLevel(state.level - 1, true));
 
+      // Eventos de UI — Visualización y referencias
+      ui.btnModeMeta.addEventListener('click', () => {
+        state.colorMode = 'meta';
+        syncUI();
+        requestRender();
+      });
+
+      ui.btnModeWhite.addEventListener('click', () => {
+        state.colorMode = 'white';
+        syncUI();
+        requestRender();
+      });
+
+      ui.chkMetaOutlines.addEventListener('change', (e) => {
+        state.showMetaOutlines = e.target.checked;
+        requestRender();
+      });
+
+      ui.chkMetaLabels.addEventListener('change', (e) => {
+        state.showMetaLabels = e.target.checked;
+        requestRender();
+      });
+
+      // Eventos en tarjetas de referencia (hover y selección)
+      ui.metaCards.forEach((card) => {
+        const metaType = card.dataset.meta;
+        card.addEventListener('mouseenter', () => {
+          state.hoveredMeta = metaType;
+          requestRender();
+        });
+        card.addEventListener('mouseleave', () => {
+          state.hoveredMeta = null;
+          requestRender();
+        });
+        card.addEventListener('click', () => {
+          state.selectedMeta = state.selectedMeta === metaType ? null : metaType;
+          syncUI();
+          requestRender();
+        });
+      });
+
+      // Eventos de UI — Cámara
       ui.btnZoomIn.addEventListener('click', () => {
         state.autoFit = false;
         camera.zoomAtScreenPoint(1.28, renderer.width * 0.5, renderer.height * 0.5, renderer.width, renderer.height);
@@ -1125,18 +1792,14 @@
         requestRender();
       });
 
-      ui.btnFit.addEventListener('click', () => {
-        fitCurrentView();
-      });
+      ui.btnFit.addEventListener('click', () => fitCurrentView());
 
       ui.chkAutoFit.addEventListener('change', (e) => {
         state.autoFit = e.target.checked;
-        if (state.autoFit) {
-          fitCurrentView();
-        }
+        if (state.autoFit) fitCurrentView();
       });
 
-      // Interacción en el Canvas (Pan & Zoom con mouse y punteros)
+      // Interacción en el Canvas (Pan & Zoom)
       let isDragging = false;
       let lastPointerX = 0;
       let lastPointerY = 0;
@@ -1189,7 +1852,7 @@
         requestRender();
       }, { passive: false });
 
-      // Atajos de teclado prácticos
+      // Atajos de teclado
       window.addEventListener('keydown', (e) => {
         if (e.target.tagName === 'INPUT') return;
         if (e.key === '+' || e.key === '=' || e.key === 'ArrowRight') {
@@ -1198,6 +1861,10 @@
           setVisibleCount(state.visibleCount - 1);
         } else if (e.key === 'f' || e.key === 'F') {
           fitCurrentView();
+        } else if (e.key === 'Escape' && state.selectedMeta) {
+          state.selectedMeta = null;
+          syncUI();
+          requestRender();
         }
       });
 
@@ -1212,8 +1879,9 @@
 
       // Inicialización
       renderer.resize();
-      state.tiles = HatEngine.getTilesForLevel(state.level);
-      state.visibleCount = 4; // Arranca mostrando el clúster inicial H (4 teselas) listo para escalar
+      renderMetaPreviews();
+      state.levelData = HatEngine.getLevelData(state.level);
+      state.visibleCount = 25; // Nivel 1 completo para visualizar H0, T0, F0 y P0 desde el inicio
       fitCurrentView();
       frame();
     })();

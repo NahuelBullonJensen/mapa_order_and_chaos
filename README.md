@@ -19,6 +19,22 @@ No requiere servidor ni dependencias externas:
      - `+` / `=` / `→`: agregar 1 tesela.
      - `-` / `←`: quitar 1 tesela.
      - `F`: encuadrar el teselado visible en pantalla.
+     - `Esc`: limpiar la metatesela resaltada en el panel de referencias.
+
+---
+
+## Esquema de colores y metateselas base ($H_0, T_0, F_0, P_0$)
+
+El teselado se descompone en cuatro clústeres o metateselas de nivel base:
+
+| Metatesela | Composición | Color asignado |
+| :--- | :--- | :--- |
+| **`T₀`** | 1 tesela (triángulo base) | Blanco (`#ffffff`) |
+| **`H₀`** | 4 teselas (1 antitesela reflejada + 3 teselas sin reflejar) | Antitesela azul (`#2563eb`) y 3 grises (`#9ca3af`) |
+| **`F₀`** | 2 teselas (pentágono base) | Marrón (`#8b5a2b`) |
+| **`P₀`** | 2 teselas (paralelogramo base) | Dorado (`#e0a922`) |
+
+Desde el panel izquierdo se puede alternar entre el modo **Colores H₀ T₀ F₀ P₀** y el modo **Blanco clásico** (Iteración 1), así como activar o desactivar los **contornos** y las **etiquetas** de las metateselas base sobre el lienzo. Desde el panel derecho de **Referencias** se muestran miniaturas geométricas reales de cada metatesela con su conteo de teselas en vivo y resaltado interactivo por *hover* o clic.
 
 ---
 
@@ -56,6 +72,7 @@ Aunque toda la aplicación reside en un único archivo HTML sin dependencias ext
 El detalle paso a paso de cada iteración se mantiene en [CHANGELOG.md](CHANGELOG.md).
 
 - **Iteración 1**: Base interactiva en un solo HTML con interfaz oscura, motor de sustitución H-T-P-F exacto (hasta 7.921 teselas), crecimiento incremental desde el centro, teselas blancas con bordes negros, pan y zoom.
+- **Iteración 2**: Paleta de colores por metatesela base (`T₀` blanco, `H₀` antitesela azul + 3 grises, `F₀` marrón, `P₀` dorado), panel interactivo de referencias con miniaturas geométricas reales y conteos en vivo, resaltado por familia, y contornos/etiquetas de metateselas `H₀, T₀, F₀, P₀` sobre el teselado.
 
 ---
 

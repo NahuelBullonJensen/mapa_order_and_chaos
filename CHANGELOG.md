@@ -4,6 +4,33 @@ Este archivo documenta cada paso y funcionalidad agregada en la evolución del v
 
 ---
 
+## Iteración 2 — Referencias visuales y colores de metateselas base (`H₀`, `T₀`, `F₀`, `P₀`)
+
+### Objetivo
+Incorporar un esquema de color diferenciado para cada tipo de metatesela base (`H₀`, `T₀`, `F₀`, `P₀`), distinguir la antitesela (tesela reflejada) dentro de `H₀`, y ofrecer referencias visuales interactivas tanto en un panel de leyenda como directamente sobre el teselado.
+
+### Qué se agregó
+1. **Paleta de colores por metatesela base (`PALETTE`)**:
+   - **`T₀`** (1 tesela): blanco (`#ffffff`).
+   - **`H₀`** (4 teselas): antitesela reflejada en azul (`#2563eb`) y las otras 3 teselas en gris (`#9ca3af`).
+   - **`F₀`** (2 teselas): marrón (`#8b5a2b`).
+   - **`P₀`** (2 teselas): dorado (`#e0a922`).
+   - Selector de modo de visualización para alternar entre **Colores H₀ T₀ F₀ P₀** y **Blanco clásico** (Iteración 1).
+2. **Panel de Referencias interactivo (`H₀`, `T₀`, `F₀`, `P₀`)**:
+   - Tarjetas de referencia con **miniaturas geométricas reales** renderizadas en Canvas HiDPI directamente desde las metateselas base del motor (`getBaseMetaPreviews`), mostrando tanto las teselas coloreadas como el polígono del contorno base.
+   - Muestras de color (*swatches*), descripción de la composición y **contador en vivo** de teselas visibles por cada familia.
+   - Interactividad por *hover* y clic (y tecla `Esc` para limpiar) que resalta únicamente la familia seleccionada y atenúa el resto del teselado.
+3. **Referencias sobre el lienzo (contornos y etiquetas de nivel 0)**:
+   - Extensión de `HatEngine.getLevelData()` para aplanar y registrar las instancias geométricas de las metateselas base (`H₀`, `T₀`, `F₀`, `P₀`) junto con su rango de visibilidad (`minTileIndex`, `maxTileIndex`).
+   - Toggles independientes en el panel izquierdo para mostrar/ocultar:
+     - **Contornos de metateselas (`H₀ T₀ F₀ P₀`)** con doble trazo (halo oscuro + color de referencia) para garantizar contraste incluso sobre teselas blancas (`T₀`).
+     - **Etiquetas `H₀`, `T₀`, `F₀`, `P₀`** centradas en cada metatesela completa visible (se ocultan automáticamente en zooms muy lejanos para mantener la vista limpia).
+4. **Ajustes de vista inicial y cámara**:
+   - Vista inicial en Nivel 1 completo (`25` teselas: `3×H₀`, `1×T₀`, `3×F₀`, `3×P₀`) para apreciar los 4 tipos de metateselas desde el primer momento.
+   - Encuadre automático (`fitBounds`) actualizado para centrar el parche en el espacio libre entre ambos paneles en pantallas anchas.
+
+---
+
 ## Iteración 1 — Base interactiva y crecimiento incremental
 
 ### Objetivo
