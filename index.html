@@ -866,7 +866,7 @@
         <h1>The Hat</h1>
         <p>Teselado aperiódico (monotesela)</p>
       </div>
-      <span class="badge">Iteración 6</span>
+      <span class="badge">Iteración 7</span>
     </div>
 
     <div class="divider"></div>
@@ -1983,13 +1983,105 @@
         return sortForRendering(rules).reverse();
       }
 
+      // Evaluación precisa con prioridad de capas (Iteración 7):
+      // Asigna cada tesela visible a la regla activa de capa más alta que la contiene.
+      // Una metatesela seleccionada por una regla R solo cuenta como efectiva en R si
+      // al menos una de sus teselas sigue perteneciendo a R (no queda 100% cubierta por
+      // reglas de capas superiores).
+      function evaluateAll(rules, levelData, visibleCount) {
+        const ordered = sortForRendering(rules); // menor capa -> mayor capa
+        const nRules = ordered.length;
+        const maxGridLv = HatEngine.MAX_GRID_LEVEL;
+        const count = Math.min(visibleCount, levelData.tiles.length);
+
+        const metaTopRule = [];
+        for (let lv = 0; lv <= maxGridLv; ++lv) {
+          const arr = new Int32Array(levelData.metasByLevel[lv].length);
+          arr.fill(-1);
+          metaTopRule.push(arr);
+        }
+
+        const rawCounts = new Int32Array(nRules);
+        const effectiveSets = Array.from({ length: nRules }, () => new Set());
+        const effectiveTileCounts = new Int32Array(nRules);
+
+        for (let rIdx = 0; rIdx < nRules; ++rIdx) {
+          const rule = ordered[rIdx];
+          if (!rule.enabled) continue;
+          const candidates = levelData.metasByLevel[rule.targetLevel] || [];
+          const topArr = metaTopRule[rule.targetLevel];
+          for (let i = 0; i < candidates.length; ++i) {
+            const m = candidates[i];
+            if (m.maxTileIndex >= count) continue;
+            if (matches(rule, m)) {
+              rawCounts[rIdx] += 1;
+              topArr[m.id] = rIdx;
+            }
+          }
+        }
+
+        // Una sola pasada sobre las teselas visibles para determinar la regla ganadora por tesela
+        const tiles = levelData.tiles;
+        for (let tIdx = 0; tIdx < count; ++tIdx) {
+          const ancIds = tiles[tIdx].ancestorMetaIds;
+          let bestRuleIdx = -1;
+          for (let lv = 0; lv <= maxGridLv; ++lv) {
+            const mid = ancIds[lv];
+            if (mid >= 0) {
+              const rIdx = metaTopRule[lv][mid];
+              if (rIdx > bestRuleIdx) {
+                bestRuleIdx = rIdx;
+              }
+            }
+          }
+          if (bestRuleIdx >= 0) {
+            const winRule = ordered[bestRuleIdx];
+            const winMetaId = ancIds[winRule.targetLevel];
+            if (winMetaId >= 0) {
+              effectiveSets[bestRuleIdx].add(winMetaId);
+            }
+            effectiveTileCounts[bestRuleIdx] += 1;
+          }
+        }
+
+        const byId = new Map();
+        const orderedEntries = [];
+        for (let rIdx = 0; rIdx < nRules; ++rIdx) {
+          const rule = ordered[rIdx];
+          const effIds = effectiveSets[rIdx];
+          const effectiveMetas = [];
+          if (rule.enabled && effIds.size > 0) {
+            const levelMetas = levelData.metasByLevel[rule.targetLevel];
+            for (const mid of effIds) {
+              effectiveMetas.push(levelMetas[mid]);
+            }
+          }
+          const rawCount = rawCounts[rIdx];
+          const effectiveCount = effectiveMetas.length;
+          const coveredCount = Math.max(0, rawCount - effectiveCount);
+          const entry = {
+            rule,
+            rawCount,
+            effectiveCount,
+            coveredCount,
+            effectiveTileCount: effectiveTileCounts[rIdx],
+            effectiveMetas
+          };
+          byId.set(rule.id, entry);
+          orderedEntries.push(entry);
+        }
+
+        return { byId, orderedEntries };
+      }
+
       return {
         matches,
         getMatchingMetas,
         getMinGenerationForRule,
         computeMaxWorldFontSize,
         sortForRendering,
-        sortForUI
+        sortForUI,
+        evaluateAll
       };
     })();
 
@@ -2089,7 +2181,8 @@
           gridVisible,
           showMetaLabels,
           highlightMeta,
-          selectionRules
+          selectionRules,
+          ruleEvaluation
         } = options;
 
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -2263,17 +2356,19 @@
 
         ctx.restore();
 
-        // 5) Reglas de Selección en orden estricto de capas (Iteración 5):
+        // 5) Reglas de Selección en orden estricto de capas (Iteraciones 5 y 7):
         //    Cada regla se dibuja completa (color + contorno + texto) de menor a mayor capa,
-        //    garantizando que una capa superior tape por completo color y texto de capas inferiores.
-        const orderedRules = RuleEngine.sortForRendering(selectionRules);
+        //    usando únicamente sus metateselas efectivas (descontando las 100% cubiertas por capas superiores).
+        const evalData = ruleEvaluation || RuleEngine.evaluateAll(selectionRules, levelData, count);
+        const orderedEntries = evalData.orderedEntries;
         const REF_SIZE = 100;
         const UNIT_HEIGHT = 0.84;
 
-        for (let rIdx = 0; rIdx < orderedRules.length; ++rIdx) {
-          const rule = orderedRules[rIdx];
+        for (let rIdx = 0; rIdx < orderedEntries.length; ++rIdx) {
+          const entry = orderedEntries[rIdx];
+          const rule = entry.rule;
           if (!rule.enabled) continue;
-          const allMatches = RuleEngine.getMatchingMetas(rule, levelData, count);
+          const allMatches = entry.effectiveMetas;
           if (allMatches.length === 0) continue;
 
           const visibleMatches = [];
@@ -2714,9 +2809,19 @@
         hoveredMeta: null,
         activeRightTab: 'rules', // 'rules' | 'legend'
         selectionRules: [],
+        ruleEvaluation: null,
         editingRuleId: null,
         needsRender: true
       };
+
+      function recomputeRuleEvaluation() {
+        if (!state.levelData) return;
+        state.ruleEvaluation = RuleEngine.evaluateAll(
+          state.selectionRules,
+          state.levelData,
+          state.visibleCount
+        );
+      }
 
       function getActiveHighlight() {
         return state.hoveredMeta || state.selectedMeta;
@@ -2829,6 +2934,7 @@
       }
 
       function renderRulesList() {
+        recomputeRuleEvaluation();
         const container = ui.rulesList;
         ui.rulesBadgeCount.textContent = String(state.selectionRules.length);
         ui.btnExportRules.disabled = state.selectionRules.length === 0;
@@ -2895,9 +3001,15 @@
         container.appendChild(hint);
 
         const uiOrdered = RuleEngine.sortForUI(state.selectionRules);
+        const evalById = state.ruleEvaluation ? state.ruleEvaluation.byId : new Map();
 
         for (const rule of uiOrdered) {
-          const matches = RuleEngine.getMatchingMetas(rule, state.levelData, state.visibleCount);
+          const entry = evalById.get(rule.id) || {
+            rawCount: 0,
+            effectiveCount: 0,
+            coveredCount: 0,
+            effectiveTileCount: 0
+          };
           const minGen = RuleEngine.getMinGenerationForRule(rule);
 
           const item = document.createElement('div');
@@ -2944,7 +3056,16 @@
 
           const countChip = document.createElement('span');
           countChip.className = 'rule-chip';
-          countChip.textContent = `${matches.length.toLocaleString('es-AR')} sel.`;
+          if (!rule.enabled) {
+            countChip.textContent = 'inactiva';
+            countChip.title = 'Regla desactivada (no participa en el conteo ni en las capas)';
+          } else if (entry.coveredCount > 0) {
+            countChip.textContent = `${entry.effectiveCount.toLocaleString('es-AR')} sel.`;
+            countChip.title = `${entry.effectiveCount.toLocaleString('es-AR')} efectivas · ${entry.coveredCount.toLocaleString('es-AR')} cubiertas por capas superiores (${entry.rawCount.toLocaleString('es-AR')} brutas)`;
+          } else {
+            countChip.textContent = `${entry.effectiveCount.toLocaleString('es-AR')} sel.`;
+            countChip.title = `${entry.effectiveCount.toLocaleString('es-AR')} metateselas seleccionadas (${entry.effectiveTileCount.toLocaleString('es-AR')} teselas)`;
+          }
 
           rightBadges.appendChild(layerBadge);
           rightBadges.appendChild(countChip);
@@ -2965,7 +3086,7 @@
           const actions = document.createElement('div');
           actions.className = 'rule-actions';
 
-          if (matches.length === 0 && state.level < minGen) {
+          if (rule.enabled && entry.rawCount === 0 && state.level < minGen) {
             const btnGo = document.createElement('button');
             btnGo.type = 'button';
             btnGo.textContent = `Niv.${minGen}`;
@@ -3147,7 +3268,8 @@
           gridVisible: state.gridVisible,
           showMetaLabels: state.showMetaLabels,
           highlightMeta: getActiveHighlight(),
-          selectionRules: state.selectionRules
+          selectionRules: state.selectionRules,
+          ruleEvaluation: state.ruleEvaluation
         });
       }
 

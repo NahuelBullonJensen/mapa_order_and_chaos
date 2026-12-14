@@ -4,6 +4,27 @@ Este archivo documenta cada paso y funcionalidad agregada en la evolución del v
 
 ---
 
+## Iteración 7 — Conteo preciso y renderizado efectivo por prioridad de capas
+
+### Objetivo
+Hacer que el conteo de selecciones de cada regla tenga en cuenta la jerarquía de capas: si una selección queda debajo de otra regla activa de capa superior, deja de contarse en la regla inferior y solo cuenta en la regla de la capa superior.
+
+### Qué se agregó
+1. **Evaluación global con prioridad de capas (`RuleEngine.evaluateAll`)**:
+   - En una sola pasada sobre las teselas visibles ($O(N)$ con 5 lookups de ancestros por tesela), cada tesela base es asignada a la regla activa de mayor capa que la cubre.
+   - Una metatesela seleccionada por una regla $R$ solo cuenta como **efectiva** en $R$ si conserva al menos una tesela ganada por $R$ (es decir, no quedó 100% cubierta por reglas activas de capas superiores).
+   - Resuelve de forma exacta todos los casos:
+     - **Mismo nivel superpuesto** (ej. `H₁` todos en Capa 1 + `H₁ en T₃` en Capa 2): las 3 instancias en `T₃` cuentan solo en Capa 2 y se descuentan de Capa 1 (`147 → 144` en Nivel 4).
+     - **Ancestro arriba de descendiente** (ej. `H₁` en Capa 1 + `T₃` en Capa 2): los `H₁` contenidos en `T₃` se descuentan de Capa 1.
+     - **Descendiente arriba de ancestro** (ej. `T₃` en Capa 1 + `H₁ en T₃` en Capa 2): `T₃` sigue contando en Capa 1 mientras conserve teselas no cubiertas (`94` de `169`), y se descuenta automáticamente si capas superiores llegan a cubrir el 100% de sus teselas.
+     - **Reglas desactivadas**: no compiten ni ocultan selecciones de capas inferiores; se muestran como `inactiva`.
+2. **Renderizado y rendimiento sincronizados (`recomputeRuleEvaluation`)**:
+   - Caché del resultado de evaluación en `state.ruleEvaluation` (se recalcula solo cuando cambian las reglas, el nivel o la cantidad de teselas, no durante *pan*/*zoom*).
+   - `CanvasRenderer` dibuja únicamente las `effectiveMetas` de cada regla, evitando que una regla inferior cubierta al 100% mezcle tintes o textos fantasma debajo de la regla de capa superior.
+   - Tooltip informativo en el chip de conteo de cada regla indicando cuántas metateselas efectivas hay, cuántas fueron cubiertas por capas superiores y el total bruto.
+
+---
+
 ## Iteración 6 — Persistencia automática de reglas (`localStorage` + respaldo JSON)
 
 ### Objetivo
