@@ -10,7 +10,7 @@
       throw new Error('Falta inicializar el espacio de nombres window.TathamHat');
     }
 
-    // 1. Montar los 7 laboratorios desde sus módulos independientes
+    // 1. Montar los 10 laboratorios desde sus módulos independientes
     const labs = {
       ch1: null,
       ch2: null,
@@ -18,7 +18,10 @@
       ch4: null,
       ch5: null,
       ch6: null,
-      ch7: null
+      ch7: null,
+      ch8: null,
+      ch9: null,
+      ch10: null
     };
 
     const el1 = document.getElementById('lab-ch1');
@@ -28,6 +31,9 @@
     const el5 = document.getElementById('lab-ch5');
     const el6 = document.getElementById('lab-ch6');
     const el7 = document.getElementById('lab-ch7');
+    const el8 = document.getElementById('lab-ch8');
+    const el9 = document.getElementById('lab-ch9');
+    const el10 = document.getElementById('lab-ch10');
 
     if (el1 && ns.algo1View) labs.ch1 = ns.algo1View.mountProblemComparator(el1);
     if (el2 && ns.anatomyView) labs.ch2 = ns.anatomyView.mountAnatomyExplorer(el2);
@@ -35,7 +41,10 @@
     if (el4 && ns.algo1View) labs.ch4 = ns.algo1View.mountAlgorithm1Simulator(el4);
     if (el5 && ns.algo2View) labs.ch5 = ns.algo2View.mountInfiniteWalker(el5);
     if (el6 && ns.algo3View) labs.ch6 = ns.algo3View.mountFourColorLab(el6);
-    if (el7 && ns.algo3View) labs.ch7 = ns.algo3View.mountTransducerLab(el7);
+    if (el7 && ns.algo3View) labs.ch7 = ns.algo3View.mountInfiniteWallLab(el7);
+    if (el8 && ns.algo3View) labs.ch8 = ns.algo3View.mountTransducerWorkbench(el8);
+    if (el9 && ns.algo3View) labs.ch9 = ns.algo3View.mountHtpfAmbiguityLab(el9);
+    if (el10 && ns.algo3View) labs.ch10 = ns.algo3View.mountSymmetryAndAutomataLab(el10);
 
     ns.mountedLabs = labs;
 
@@ -116,6 +125,31 @@
         const ringBtn = el5.querySelector('[data-action="ring"]');
         if (ringBtn) ringBtn.click();
         el5.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (cmd === 'ch6-kitemap-pair' && el6 && labs.ch6) {
+        labs.ch6.highlightOverlapPair();
+        el6.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (cmd === 'ch7-wall-lv3' && el7 && labs.ch7) {
+        labs.ch7.setDepth(3);
+        el7.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (cmd === 'ch7-htpf-suffixes' && el7 && labs.ch7) {
+        labs.ch7.showHtpfSuffixes();
+        el7.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (cmd === 'ch8-p2-wall' && el8 && labs.ch8) {
+        labs.ch8.selectPreset('penrose_p2');
+        el8.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (cmd === 'ch8-spur-fail' && el8 && labs.ch8) {
+        labs.ch8.selectPreset('spur_broken');
+        el8.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (cmd === 'ch8-htpf-div' && el8 && labs.ch8) {
+        labs.ch8.selectPreset('htpf_ambiguous');
+        el8.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (cmd === 'ch9-diff-lv3' && el9 && labs.ch9) {
+        labs.ch9.setLevel(3);
+        labs.ch9.setVariant('diff');
+        el9.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (cmd === 'ch10-twofold' && el10 && labs.ch10) {
+        labs.ch10.setMode('twofold');
+        el10.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     });
   }

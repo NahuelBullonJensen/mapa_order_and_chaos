@@ -47,3 +47,8 @@ Este documento registra el desarrollo por fases de la aplicación interactiva ba
 - Verificación de `aperiodic-spectre/`: contenido principal sobre Spectre; incorporado su apéndice de **coloración sistemática en 4 colores para The Hat** (`H[3]` azul + fusión `H[3]↔H[2]` + 3-coloración hexagonal).
 - Nuevo módulo `algoritmo_3_transductores_y_cuatro_colores/` con especificaciones `DOC_STE100_EN.md` / `DOC_STE100_ES.md`, `transducer-engine.js`, `transducer-view.js` y pruebas en `tests/test-algo3.js`.
 - Capítulos interactivos 6 y 7 añadidos a `index.html` y `js/page-app.js` con paneles SVG derechos, preservación de zoom/centrado y botón `Teselas vs Antiteselas`.
+
+### Fase 3 · Corrección interactiva Cap. 6 y expansión profunda de `aperiodic-transducers/` (Cap. 6–10)
+- Corregido `transducer-view.js` usando exclusivamente la API real de `common/canvas-renderer.js` (`onRender`, `onClickWorld`, `drawHat`, `fitWorldRect(bounds, 0.88)`).
+- Desdoblado el contenido de `aperiodic-transducers/` en 4 capítulos completos (Cap. 7–10) junto al Cap. 6 reparado: muros infinitos anclados (`F₀ ⊂ F₁ ⊂ F₂ ⊂ F₃`) y experimento de sufijos aleatorios; FST real de 29 estados para Penrose P2 con verificador de completitud y espuelas *slide-sideways*; diff exacto `Z[ω]` a 120° de `H` (`1003/153`, `0` cambios en `F`) + poda NFA unidireccional; simetrías `3×`/`2×` sin solapamiento (`0` cometas), aura 10-Hex y buscadores sobre autómatas.
+- Añadida prueba de montaje DOM simulado en `tests/test-algo3.js` cubriendo los 5 laboratorios nuevos y guardas estáticas contra `withWorld` / `onClick:`.

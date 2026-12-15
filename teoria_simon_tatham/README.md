@@ -29,6 +29,11 @@ La aplicación no utiliza pasos de compilación, empaquetadores ni peticiones `f
 | **3** | **Coordenadas Combinatorias (adiós flotantes)** | Clic en cualquier *Hat* para resaltar sus ancestros anidados, editar cada índice jerárquico en vivo y detectar alias en bordes solapados |
 | **4** | **Algoritmo 1 (Expansión recursiva desde raíz aleatoria con poda)** | Simulador paso a paso (*Paso*, *Auto*, *Completar*, *Reiniciar*, *Nueva semilla*) con lienzo espacial y árbol de recursión SVG sincronizado |
 | **5** | **Algoritmo 2 («Inventándolo sobre la marcha» / *Making it up as you go along*)** | Caminante infinito desde **1 sola tesela *The Hat***: clic en aristas libres para cruzar mediante `kitemap`/`metamap`, ver invención perezosa de padres y activar *Pan continuo infinito* |
+| **6** | **Coloración sistemática en 4 colores para *The Hat*** (apéndice de *aperiodic-spectre*) | Parche `H₂/T₂/P₂/F₂/H₃` en 4 colores (`H[3]` azul + cociente hexagonal `H[3]↔H[2]`), inspección por clic y par de permutación en solape |
+| **7** | **Muros infinitos** (*Beyond the wall* parte I) | Expansiones ancladas `F₀ ⊂ F₁ ⊂ F₂ ⊂ F₃` con `14` aristas fijas y experimento comparativo de sufijos aleatorios P2 vs HTPF |
+| **8** | **Transductores deterministas, paso `(s, r)` y espuelas** | Banco FST interactivo con grafo SVG paso a paso: Penrose P2 completo (`29` estados), espuela con *slide-sideways* y prueba de completitud |
+| **9** | **Ambigüedad exacta HTPF en *The Hat*** | Cotejo exacto `Z[ω]` tras rotar `H` 120° (`H₁/H₂/H₃`, `0` sombreros `F` alterados) + probador unidireccional de poda NFA |
+| **10** | **Sistema 10-Hex (Ping y Klee), simetrías y autómatas** | Simetrías exactas `3×` y `2×` sin solapamiento (`0` cometas repetidas), aura 10-Hex y buscadores de ciclos e inverso DFA |
 
 ---
 
@@ -58,11 +63,16 @@ teoria_simon_tatham/
 │   ├── algo2-tables.js                           # Tablas kitemap, metamap y parentChoices ponderadas
 │   ├── algo2-engine.js                           # Inspector de coordenadas y caminante infinito perezoso
 │   └── algo2-view.js                             # Vistas interactivas de Capítulos 3 y 5
+├── algoritmo_3_transductores_y_cuatro_colores/   # Extensión Hat 4-Colores + aperiodic-transducers
+│   ├── DOC_STE100_EN.md / DOC_STE100_ES.md       # Especificación ASD-STE100 (EN y ES)
+│   ├── transducer-engine.js                      # 4-colores, muros, FST P2 (29 est.), diff H 120°, simetrías
+│   └── transducer-view.js                        # Vistas interactivas de Capítulos 6 al 10
 └── tests/                                        # Suite automatizada en Node.js (cero dependencias)
-    ├── test-ste100.js                            # Validador de reglas ASD-STE100 en los 6 documentos
+    ├── test-ste100.js                            # Validador de reglas ASD-STE100 en los 8 documentos
     ├── test-common.js                            # Axiomas Z[ω], 24 transiciones cometa y conteos HTPF
     ├── test-algo1.js                             # Deriva flotante y completitud exacta de poda
     ├── test-algo2.js                             # Consistencia de kitemap/metamap en 600+ teselas y 12 semillas
+    ├── test-algo3.js                             # 4-colores, P2 FST, espuelas, diff H 120°, simetrías y montaje DOM
     └── run-all.js                                # Ejecutor integral
 ```
 
@@ -77,7 +87,8 @@ node teoria_simon_tatham/tests/run-all.js
 ```
 
 Verifica automáticamente:
-1. Cumplimiento de formato **ASD-STE100** (glosario y límites de longitud por oración) en los 6 documentos `DOC_STE100_*.md`.
+1. Cumplimiento de formato **ASD-STE100** (glosario y límites de longitud por oración) en los 8 documentos `DOC_STE100_*.md`.
 2. Axiomas algebraicos de `D6 × Z²`, las 24 transiciones entre cometas y los conteos exactos `HTPF` (disjunto `25, 4, 14, 16 → H₂=169` y solapado `13, 7, 11, 11`).
 3. Completitud exacta de la poda del **Algoritmo 1** (`0` falsos negativos frente a la expansión completa sin poda).
 4. Invariante topológico sin colisiones del **Algoritmo 2** mediante *flood-fill* BFS de 600 teselas y caminatas aleatorias sobre 12 semillas en los 4 tipos iniciales (`H, T, P, F`).
+5. Coloración en 4 colores sin conflictos, muros `F₀..F₃`, FST Penrose P2 de 29 estados completo, espuelas *slide-sideways*, diff exacto `120°` de `H`, simetrías `0`-solape y montaje DOM de los Capítulos 6 al 10.

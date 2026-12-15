@@ -1,7 +1,7 @@
-# ASD-STE100 Technical Specification: Finite-State Transducers, HTPF Ambiguity, and Hat Four-Colouring
+# ASD-STE100 Technical Specification: Infinite Walls, Finite-State Transducers, HTPF Ambiguity, and Hat Four-Colouring
 
 **Document ID:** `TATHAM-HAT-ALGO3-EN`  
-**Scope:** Systematic Hat 4-colouring (`aperiodic-spectre` appendix) and finite-state transducers (`aperiodic-transducers`).  
+**Scope:** Hat 4-colouring (`aperiodic-spectre` appendix) and infinite walls, transducers, HTPF ambiguity, and 10-hex disambiguation (`aperiodic-transducers`).  
 **Standard:** ASD-STE100 Simplified Technical English (<= 20 words per procedure, <= 25 words per description).
 
 ---
@@ -13,6 +13,8 @@
 | **Adjacency recogniser** | A finite-state automaton that reads interleaved coordinate pairs and accepts valid adjacent tile pairs. |
 | **Deterministic transducer** | A finite-state machine that emits unique output symbols as soon as all candidate paths agree. |
 | **Pending output** | Output symbols buffered inside a determinised transducer state before a common prefix is emitted. |
+| **Completeness check** | Cartesian-product search verifying that every valid input sequence has a legal transducer transition. |
+| **Zero-thickness spur** | A backtracking perimeter segment pair resolved by sliding sideways to adjacent forced edges. |
 | **Infinite wall** | A supertile boundary where recursive coordinate transitions enter an endless loop. |
 | **Eventually periodic string** | An infinite coordinate sequence `(s, r)` with a finite prefix `s` and repeating cycle `r`. |
 | **Local plausibility** | Property where every finite prefix of an infinite transition matches a valid finite supertile patch. |
@@ -22,69 +24,62 @@
 
 ## 2. Systematic Four-Colouring of the Hat Tiling
 
-Every planar map can be coloured with four colours, but general theorems do not give a fast local rule.
+General planar four-colour theorems guarantee existence, not a fast local construction during coordinate walks.
 
 1. Assign colour `3` (blue) to every reflected Hat antitile (`H` child index `3`).
 2. Fuse each antitile with its neighbouring Hat at `H` child index `2`.
-3. Treat the fused pairs and remaining Hats as a topological regular hexagonal tiling.
+3. Treat fused pairs and remaining Hats as a regular hexagonal quotient tiling.
 4. Colour that hexagonal quotient graph with three remaining colours (`0`, `1`, `2`).
-5. Track the 3-colour permutation across overlapping kitemaps by matching any adjacent non-blue Hat pair.
+5. Match any adjacent non-blue Hat pair in overlapping kitemaps to lock the permutation.
 
-No two fused antitile pairs ever touch each other, so the three-colouring always succeeds uniquely up to permutation.
-
----
-
-## 3. Infinite Walls and Finite-State Transducers
-
-When a coordinate string repeats a boundary child forever, the recursive transition algorithm loops without terminating.
-
-### 3.1 Building a Deterministic Transducer
-
-1. Construct an adjacency recogniser that reads interleaved coordinate pairs `(x_i, y_i)`.
-2. Reinterpret each transition `(x, y)` as a non-deterministic transducer reading `x` and writing `y`.
-3. Build deterministic states as sets of `(nfa_state, pending_output)` pairs.
-4. Extract the longest common prefix of all `pending_output` strings in each destination set.
-5. Emit that common prefix on the DFA edge and store only the remaining suffixes.
-
-If the lookahead is bounded, this subset construction terminates with a finite deterministic transducer.
-
-### 3.2 Infinitary Transition for Eventually Periodic Coordinates
-
-1. Represent an infinite coordinate sequence as `(prefix s, period r)`.
-2. Feed `s` into the deterministic transducer and record emitted output symbols.
-3. Repeat `r` while tracking `(transducer_state, index_in_r)` pairs.
-4. Stop when a `(transducer_state, index_in_r)` pair repeats.
-5. Emit the cycle output between both occurrences as the output period.
+No two fused antitile pairs ever touch each other, so local three-colouring never stalls.
 
 ---
 
-## 4. HTPF Ambiguity and the 10-Hex Disambiguation
+## 3. Infinite Walls and Bounded Lookahead
 
-The non-overlapping HTPF system removes redundant coordinates, but its transducer construction diverges due to unbounded lookahead.
+Constant parent coordinate choices anchor an edge on the boundary forever, causing recursive transitions to overflow the stack.
 
-| Input Boundary | Variant A Output | Variant B Output |
+1. Anchor child `F[4]` repeatedly across levels `0..3` so `F₀` exposes `14` fixed boundary kite edges.
+2. Interpret each level outline `Fₙ` as a wall of height `n` for recursion.
+3. Extend periodic prefixes like `(AB)^k` with random valid suffixes to test output prefix stability.
+
+In Penrose P2, every random suffix produces outputs starting with `(BA)^k`, showing bounded lookahead.
+
+---
+
+## 4. Deterministic Transducers, Spurs, and Infinitary Step
+
+### 4.1 Building and Verifying a Deterministic Transducer
+
+1. Construct an adjacency recogniser reading interleaved pairs `(xᵢ, yᵢ)` until both hit one internal edge.
+2. Reinterpret each `(x, y)` transition as a nondeterministic transducer reading `x` and writing `y`.
+3. Determinise via subset states `{(nfa_state, pending_output)}` and emit the longest common output prefix.
+4. Apply geometric sideways edge sliding when zero-thickness spurs block direct supertile matches.
+5. Search the Cartesian product `(fst_state, valid_coord_state)` to confirm zero missing transitions.
+
+### 4.2 Infinitary Transition for `(s, r)` Coordinates
+
+1. Feed finite prefix `s` into the deterministic transducer and record emitted symbols.
+2. Repeat cycle `r` while tracking `(dfa_state, index_in_r)` pairs until one repeats.
+3. Extract the output accumulated between both visits as the output period.
+
+---
+
+## 5. HTPF Ambiguity and the 10-Hex Disambiguation
+
+Non-overlapping HTPF removes redundant aliases, yet its transducer construction diverges because lookahead grows without bound.
+
+| Boundary Input | Branch A Output | Branch B Output |
 | :--- | :--- | :--- |
 | `(hat, 11), (F, 0), (F, 5)^∞` | `(hat, 4), (H, 0), (H, 7)^∞` | `(hat, 0), (H, 2), (H, 8)^∞` |
 
-Both outputs agree on all `F` metatiles and most hats, differing only along a self-similar `H/T/P` path.  
-This difference arises because the `H` metatile expansion is nearly symmetric under a 120-degree anticlockwise rotation.
+Exact `Z[ω]` comparison of `H₃` against its 120-degree rotation preserves `1003` hats and all `F` hats.  
+Unidirectional NFA pruning crosses deterministically from `(H, 7)^∞` or `(H, 8)^∞` back to `(F, 5)^∞`.
 
-### 4.1 The 10-Hex Hat System (Ping and Klee)
+1. Replace HTPF with Ping and Klee's 10 hexagonal metatiles (`A..M`, excluding `I`, `F`, `H`).
+2. Expand nine hexes to one Hat and expand `M` to two Hats including the antitile.
+3. Distinguish `(A, 2)^∞` and `(E, 2)^∞` via the boundary-crossing hex-label aura.
+4. Generate symmetric Hat tilings using gapless `F`-core rotations corresponding to `(E,6)(G,2)` and `(G,4)^∞`.
 
-1. Replace the four HTPF metatiles with ten hexagonal metatiles (`A..M`, excluding `I`, `F`, `H`).
-2. Expand nine hex types to one Hat each, and expand `M` to two Hats including the antitile.
-3. Handle zero-thickness boundary spurs automatically in the adjacency recogniser.
-4. Determinise the recogniser to obtain a complete deterministic transducer.
-
-In the 10-hex system, `(A, 2)^∞` and `(E, 2)^∞` represent the same `(F, 5)^∞` geometry with distinct boundary-hat colours.  
-Thus, a transducer guarantees a unique **locally plausible** coordinate neighbour, not necessarily a unique geometric tile extension.
-
----
-
-## 5. Symmetric Hat Tilings
-
-| Symmetry | HTPF Core | 10-Hex Periodic Coordinate |
-| :--- | :--- | :--- |
-| **3-fold (Orientation A)** | Three `F` metatiles meeting at tips | Alternating `(E, 6)(G, 2)` |
-| **3-fold (Orientation B)** | Three `F` metatiles rotated after expansion | Alternating `(G, 2)(E, 6)` |
-| **2-fold** | Two `F` metatiles back-to-back | Constant `(G, 4)^∞` |
+Deleting accepting states from an adjacency recogniser reveals periodic walls and uncountably many aperiodic walls.

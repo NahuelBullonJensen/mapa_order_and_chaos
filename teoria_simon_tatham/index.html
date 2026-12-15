@@ -36,9 +36,9 @@
       en la monotesela <strong>The Hat</strong>, sus metateselas jerárquicas y la navegación puramente combinatoria sobre cometas.
     </p>
     <div class="hero-meta-row">
-      <span class="meta-pill">Artículo original: <a href="https://www.chiark.greenend.org.uk/~sgtatham/quasiblog/aperiodic-tilings/" target="_blank" rel="noopener noreferrer">Simon Tatham (2023)</a></span>
-      <span class="meta-pill">Arquitectura modular: <code>common/</code> + <code>algoritmo_1</code> + <code>algoritmo_2</code></span>
-      <span class="meta-pill">Motor exacto sobre enteros <code>Z[ω]</code> (sin deriva flotante)</span>
+      <span class="meta-pill">Artículos originales: <a href="https://www.chiark.greenend.org.uk/~sgtatham/quasiblog/aperiodic-tilings/" target="_blank" rel="noopener noreferrer">Tatham (2023)</a> · <a href="https://www.chiark.greenend.org.uk/~sgtatham/quasiblog/aperiodic-spectre/" target="_blank" rel="noopener noreferrer">Spectre/4-Col</a> · <a href="https://www.chiark.greenend.org.uk/~sgtatham/quasiblog/aperiodic-transducers/" target="_blank" rel="noopener noreferrer">Beyond the wall (2024)</a></span>
+      <span class="meta-pill">Arquitectura modular: <code>common/</code> + <code>algoritmo_1</code> + <code>algoritmo_2</code> + <code>algoritmo_3</code></span>
+      <span class="meta-pill">Motor exacto sobre enteros <code>Z[ω]</code> y autómatas finitos</span>
     </div>
   </header>
 
@@ -52,7 +52,10 @@
         <li><a class="toc-link" href="#cap-4"><span class="toc-num">04</span>Algoritmo 1 (Poda recursiva)</a></li>
         <li><a class="toc-link" href="#cap-5"><span class="toc-num">05</span>Algoritmo 2 (Sobre la marcha)</a></li>
         <li><a class="toc-link" href="#cap-6"><span class="toc-num">06</span>Coloración en 4 colores</a></li>
-        <li><a class="toc-link" href="#cap-7"><span class="toc-num">07</span>Transductores y muros</a></li>
+        <li><a class="toc-link" href="#cap-7"><span class="toc-num">07</span>Muros infinitos</a></li>
+        <li><a class="toc-link" href="#cap-8"><span class="toc-num">08</span>Transductores y espuelas</a></li>
+        <li><a class="toc-link" href="#cap-9"><span class="toc-num">09</span>Ambigüedad HTPF en The Hat</a></li>
+        <li><a class="toc-link" href="#cap-10"><span class="toc-num">10</span>Sistema 10-Hex y simetrías</a></li>
       </ul>
       <div class="toc-footer">
         Cada gráfico ejecuta en vivo la implementación real de <code>common/</code>, <code>algoritmo_1</code>, <code>algoritmo_2</code> y <code>algoritmo_3</code>.
@@ -477,28 +480,33 @@
 
       <!-- CAPÍTULO 6 -->
       <section class="chapter" id="cap-6">
-        <div class="chapter-header">
-          <span class="chapter-kicker">Capítulo 06 · Apéndice de «Combinatorial coordinates for the Spectre»</span>
-          <h2>Coloración sistemática en 4 colores para The Hat</h2>
-        </div>
-
         <div class="chapter-intro-grid">
-          <div class="prose">
-            <p>
-              El artículo de Simon Tatham sobre el <strong>Spectre</strong> trata casi por completo sobre esa tesela quiral,
-              pero cierra con un apéndice dedicado también a <strong>The Hat</strong>: cómo construir una
-              <strong>4-coloración propia</strong> (sin vecinos del mismo color) de forma local, sin retroceso global ni búsqueda exponencial.
-            </p>
-            <p>
-              El truco parte de un hecho topológico notable: si tomas cada <strong>antitesela reflejada</strong>
-              (exactamente el sombrero de índice <code>3</code> dentro de cada metatesela <code>H</code>) y la fusionas con su vecina de índice <code>2</code>,
-              el grafo restante es topológicamente equivalente a una <strong>red regular de hexágonos</strong>.
-            </p>
-            <p>
-              Como todo teselado hexagonal regular admite una <strong>3-coloración única</strong> (salvo permutar los 3 colores),
-              basta asignar un cuarto color especial (azul) a todas las antiteselas <code>H[3]</code> y 3-colorear el resto.
-              Ningún par fusionado toca jamás a otro, así que el resultado es siempre válido y sin conflictos.
-            </p>
+          <div class="chapter-text">
+            <div class="chapter-header">
+              <div class="chapter-kicker">Capítulo 06 · Apéndice de «aperiodic-spectre»</div>
+              <h2>Coloración sistemática en 4 colores para The Hat</h2>
+            </div>
+
+            <div class="prose">
+              <p>
+                El artículo de Simon Tatham sobre el <strong>Spectre</strong> cubre casi por completo esa tesela quiral, pero su apéndice final aporta una joya algorítmica directa para <strong>The Hat</strong>:
+                cómo producir una <strong>4-coloración propia</strong> (sin vecinos del mismo color) en tiempo lineal mientras generas el plano por coordenadas combinatorias, sin retroceso exponencial.
+              </p>
+              <p>
+                Aunque el <em>Teorema de los Cuatro Colores</em> y el teorema de De Bruijn–Erdős garantizan que existe una 4-coloración, no dicen cómo hallarla rápido.
+                En <em>The Hat</em> basta identificar la familia de <strong>teselas especiales</strong> (las antiteselas reflejadas, exactamente el hijo de índice <code>3</code> dentro de cada <code>H</code>) y pintarlas con un cuarto color reservado (<strong>azul</strong>).
+              </p>
+              <p>
+                Al fusionar mentalmente cada antitesela <code>H[3]</code> con su vecina <code>H[2]</code>, el grafo cociente resultante resulta topológicamente equivalente a una <strong>red regular de hexágonos</strong>:
+                ningún par fusionado toca jamás a otro par fusionado, y cualquier teselado hexagonal admite una <strong>3-coloración esencialmente única</strong> (salvo permutar <code>{A, B, C}</code>).
+                Además, al cruzar entre mapas de cometas solapados, cualquier par adyacente no azul fija al instante la permutación de colores.
+                <button type="button" class="inline-action" data-cmd="ch6-kitemap-pair">Resaltar par de permutación kitemap</button>
+              </p>
+            </div>
+
+            <div class="formula-strip">
+              Regla Hat 4-Col: color(H[3]) = Azul (3) | Cociente (H[3] ↔ H[2]) ≅ Red Hexagonal ⇒ 3-coloreable sin conflictos
+            </div>
           </div>
 
           <aside class="concept-panel" aria-label="Ilustraciones de 4-coloración">
@@ -514,23 +522,25 @@
                 <polygon points="248,28 282,46 282,84 248,102 214,84 214,46" fill="rgba(16,185,129,0.18)" stroke="#34d399" stroke-width="1.6"/>
                 <text x="248" y="68" text-anchor="middle" fill="#a7f3d0" font-size="10" font-family="ui-monospace, monospace">Grado 6 (Hex)</text>
               </svg>
-              <p class="concept-caption">Al fusionar cada antitesela reflejada <code>H[3]</code> con <code>H[2]</code>, cada vértice del cociente tiene exactamente 6 vecinos.</p>
+              <p class="concept-caption">Al contraer cada <code>H[3]</code> con <code>H[2]</code>, el mapa cociente es isomorfo a hexágonos regulares.</p>
             </div>
 
             <div class="concept-card">
-              <p class="concept-card-title">6B · 3 colores en hexágonos + 1 especial</p>
-              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Tres colores base más el cuarto color azul para antiteselas">
-                <circle cx="62" cy="54" r="20" fill="#f59e0b"/><text x="62" y="58" text-anchor="middle" fill="#0b0d12" font-size="11" font-weight="700">A</text>
-                <circle cx="122" cy="54" r="20" fill="#10b981"/><text x="122" y="58" text-anchor="middle" fill="#0b0d12" font-size="11" font-weight="700">B</text>
-                <circle cx="92" cy="100" r="20" fill="#ec4899"/><text x="92" y="104" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">C</text>
-                <line x1="82" y1="54" x2="102" y2="54" stroke="#94a3b8" stroke-width="1.5"/>
-                <line x1="72" y1="71" x2="82" y2="83" stroke="#94a3b8" stroke-width="1.5"/>
-                <line x1="112" y1="71" x2="102" y2="83" stroke="#94a3b8" stroke-width="1.5"/>
-                <rect x="176" y="34" width="124" height="66" rx="8" fill="rgba(37,99,235,0.18)" stroke="#60a5fa" stroke-width="1.5"/>
-                <text x="238" y="60" text-anchor="middle" fill="#bfdbfe" font-size="11" font-weight="700">Color 4: Azul</text>
-                <text x="238" y="80" text-anchor="middle" fill="#93c5fd" font-size="10" font-family="ui-monospace, monospace">Solo antiteselas</text>
+              <p class="concept-card-title">6B · Permutación por par en solape</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Tres colores base más el cuarto color azul y par de permutación">
+                <circle cx="56" cy="48" r="19" fill="#f59e0b"/><text x="56" y="52" text-anchor="middle" fill="#0b0d12" font-size="11" font-weight="700">A</text>
+                <circle cx="116" cy="48" r="19" fill="#10b981"/><text x="116" y="52" text-anchor="middle" fill="#0b0d12" font-size="11" font-weight="700">B</text>
+                <circle cx="86" cy="96" r="19" fill="#ec4899"/><text x="86" y="100" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">C</text>
+                <line x1="75" y1="48" x2="97" y2="48" stroke="#ffffff" stroke-width="2"/>
+                <line x1="66" y1="64" x2="76" y2="79" stroke="#94a3b8" stroke-width="1.5"/>
+                <line x1="106" y1="64" x2="96" y2="79" stroke="#94a3b8" stroke-width="1.5"/>
+                <rect x="166" y="24" width="138" height="92" rx="8" fill="rgba(37,99,235,0.16)" stroke="#60a5fa" stroke-width="1.5"/>
+                <text x="235" y="48" text-anchor="middle" fill="#bfdbfe" font-size="10.5" font-weight="700">Solape kitemap</text>
+                <text x="235" y="68" text-anchor="middle" fill="#fde68a" font-size="10" font-family="ui-monospace, monospace">A ↔ B fija (A,B)</text>
+                <text x="235" y="86" text-anchor="middle" fill="#f9a8d4" font-size="10" font-family="ui-monospace, monospace">⇒ C queda forzado</text>
+                <text x="235" y="104" text-anchor="middle" fill="#93c5fd" font-size="9.5" font-family="ui-monospace, monospace">Azul = invariante</text>
               </svg>
-              <p class="concept-caption">Al pasar de un kitemap a otro, cualquier par adyacente no azul fija al instante la permutación de {A, B, C}.</p>
+              <p class="concept-caption">Dos sombreros adyacentes no azules bastan para alinear toda la permutación de <code>{A,B,C}</code> al cambiar de mapa.</p>
             </div>
           </aside>
         </div>
@@ -540,54 +550,221 @@
 
       <!-- CAPÍTULO 7 -->
       <section class="chapter" id="cap-7">
-        <div class="chapter-header">
-          <span class="chapter-kicker">Capítulo 07 · Beyond the wall (aperiodic-transducers)</span>
-          <h2>Muros infinitos, transductores finitos y la ambigüedad de The Hat</h2>
-        </div>
-
         <div class="chapter-intro-grid">
-          <div class="prose">
-            <p>
-              ¿Qué ocurre si alimentas al Algoritmo 2 sin aleatoriedad, eligiendo siempre el mismo hijo superior?
-              Tatham descubrió por accidente (un desbordamiento de pila) que esa semilla constante traza una
-              <strong>frontera de supertesela infinitamente alta</strong> —un <em>muro infinito</em> que la recursión no puede cruzar jamás.
-            </p>
-            <p>
-              La solución elegante viene de la teoría de lenguajes regulares: convertir el <strong>reconocedor de adyacencia</strong>
-              (que lee pares intercalados <code>(x_i, y_i)</code>) en un <strong>transductor finito determinista (FST)</strong>.
-              Cada estado determinista agrupa pares <code>(estado_NFA, salida_pendiente)</code> y emite el
-              <strong>prefijo común más largo</strong> apenas todas las rutas futuras coinciden.
-              Así, una secuencia eventualmente periódica <code>(s, r)</code> cruza muros infinitos detectando ciclos en tiempo finito.
-            </p>
-            <p>
-              Sin embargo, al aplicar esta técnica al sistema <strong>HTPF</strong> no solapado de The Hat, la determinización
-              <strong>diverge</strong>: la frontera infinita <code>(hat, 11), (F, 0), (F, 5)^∞</code> admite <strong>dos vecinos distintos</strong>
-              —<code>(H, 7)^∞</code> y <code>(H, 8)^∞</code>— que coinciden en casi todo el plano y difieren solo a lo largo de un sendero
-              autosimilar de metateselas <code>H, T, P</code> (por la casi-simetría de rotación a 120° de <code>H</code>).
-              El sistema alternativo de <strong>10 hexágonos</strong> (Ping y Klee) sí logra determinizar el transductor,
-              garantizando un vecino único <em>localmente plausible</em> y permitiendo generar los 3 teselados simétricos del sombrero.
-            </p>
+          <div class="chapter-text">
+            <div class="chapter-header">
+              <div class="chapter-kicker">Capítulo 07 · Beyond the wall (aperiodic-transducers)</div>
+              <h2>Muros infinitos: cuando la recursión choca contra una pared sin cima</h2>
+            </div>
+
+            <div class="prose">
+              <p>
+                La historia comienza con un fallo real: al probar el algoritmo de coordenadas combinatorias en <em>Loopy</em> antes de conectar el generador aleatorio,
+                Tatham devolvió siempre el <strong>primer padre válido</strong>. En lugar de detenerse tras pocos pasos, el algoritmo entró en <strong>recursión infinita</strong> y desbordó la pila.
+              </p>
+              <p>
+                ¿Por qué ocurrió? Porque la secuencia constante trazó el borde de una cadena infinita de superteselas encajadas (<code>child #4</code> de <code>F</code> en <em>The Hat</em> o <code>child #7</code> de <code>Y</code> en Spectre):
+                los bordes de metateselas de orden 1 actúan como muros de altura 1; los de orden 2 como altura 2; pero en esa semilla fija existe un <strong>muro de altura infinita</strong> que deja todo el crecimiento hacia un lado sin cubrir el otro.
+                <button type="button" class="inline-action" data-cmd="ch7-wall-lv3">Expandir F₀ ⊂ F₁ ⊂ F₂ ⊂ F₃ en vivo</button>
+              </p>
+              <p>
+                ¿Existe algo al otro lado del muro, y es único? En el sistema Penrose <strong>P2</strong>, el muro infinito <code>ABABAB…</code> tiene una respuesta simétrica exacta al reflejarlo: <code>BABABA…</code> (el espejo vuelve transparente la pared).
+                Y si alimentamos un prefijo largo <code>(AB)^k</code> con <strong>sufijos aleatorios</strong> al algoritmo recursivo, el <strong>100%</strong> de las corridas comienzan exactamente con <code>(BA)^k</code>.
+                ¡Pero en <em>The Hat</em> HTPF ese mismo experimento revela algo inquietante!
+                <button type="button" class="inline-action" data-cmd="ch7-htpf-suffixes">Comparar sufijos aleatorios en HTPF</button>
+              </p>
+            </div>
+
+            <div class="callout">
+              <span class="callout-title">Pista clave: si el prefijo ya define el inicio de la salida…</span>
+              En Penrose P2, tras leer unos pocos símbolos <code>A1, B, A, B…</code>, la salida siempre empieza por <code>B2, A, B, A…</code> sin importar cómo termine la cadena.
+              Aunque la recursión normal emite el <em>primer</em> símbolo al <em>final</em> (al desenrollar la pila), debería ser posible calcular la transición <strong>en línea (on-line)</strong> con memoria acotada.
+            </div>
           </div>
 
-          <aside class="concept-panel" aria-label="Ilustraciones de transductores y ambigüedad HTPF">
+          <aside class="concept-panel" aria-label="Ilustraciones conceptuales del Capítulo 7">
             <div class="concept-card">
-              <p class="concept-card-title">7A · Determinización con salida pendiente</p>
-              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Determinización de transductor con extracción de prefijo común">
+              <p class="concept-card-title">7A · Paisaje de muros de altura n</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Muros escalonados de altura 1, 2, 3 e infinito">
+                <line x1="18" y1="118" x2="302" y2="118" stroke="#475569" stroke-width="1.5"/>
+                <rect x="44" y="94" width="12" height="24" fill="#38bdf8" opacity="0.8"/>
+                <text x="50" y="133" text-anchor="middle" fill="#94a3b8" font-size="9" font-family="ui-monospace, monospace">h=1</text>
+                <rect x="96" y="72" width="14" height="46" fill="#ff2ec4" opacity="0.85"/>
+                <text x="103" y="133" text-anchor="middle" fill="#94a3b8" font-size="9" font-family="ui-monospace, monospace">h=2</text>
+                <rect x="150" y="48" width="16" height="70" fill="#fbbf24" opacity="0.9"/>
+                <text x="158" y="133" text-anchor="middle" fill="#94a3b8" font-size="9" font-family="ui-monospace, monospace">h=3</text>
+                <rect x="236" y="14" width="18" height="104" fill="#ef4444"/>
+                <text x="245" y="133" text-anchor="middle" fill="#fca5a5" font-size="9.5" font-weight="700" font-family="ui-monospace, monospace">h=∞ (muro)</text>
+                <path d="M 196 106 C 216 106, 212 36, 232 36" fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="3 3"/>
+              </svg>
+              <p class="concept-caption">Cada línea roja indica cuántos niveles de pila exige cruzar la frontera; en <code>h = ∞</code>, la recursión no retorna.</p>
+            </div>
+
+            <div class="concept-card">
+              <p class="concept-card-title">7B · Semilla fija anclada F₀ ⊂ F₁ ⊂ F₂</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Expansiones iteradas ancladas en una arista exterior fija">
+                <polygon points="36,34 114,34 114,110 36,110" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1.5"/>
+                <polygon points="36,34 176,34 176,122 36,122" fill="none" stroke="#ff2ec4" stroke-width="1.6" stroke-dasharray="4 3"/>
+                <polygon points="36,34 268,34 268,130 36,130" fill="none" stroke="#fbbf24" stroke-width="1.7"/>
+                <line x1="36" y1="34" x2="296" y2="34" stroke="#ef4444" stroke-width="3.2"/>
+                <text x="75" y="76" text-anchor="middle" fill="#bae6fd" font-size="11" font-weight="700" font-family="ui-monospace, monospace">F₀ fijo</text>
+                <text x="200" y="25" text-anchor="middle" fill="#fca5a5" font-size="9.5" font-family="ui-monospace, monospace">Borde exterior jamás cubierto</text>
+              </svg>
+              <p class="concept-caption">Superponer expansiones creciendo hacia un solo lado deja al otro lado de la frontera roja completamente vacío.</p>
+            </div>
+
+            <div class="concept-card">
+              <p class="concept-card-title">7C · Recursivo (último→primero) vs En línea</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Comparación entre desenrollado de pila recursivo y emisión en línea">
+                <text x="16" y="34" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">Recursivo:</text>
+                <rect x="86" y="20" width="214" height="22" rx="4" fill="rgba(244,114,182,0.14)" stroke="#f472b6" stroke-width="1.3"/>
+                <text x="193" y="35" text-anchor="middle" fill="#fbcfe8" font-size="9.5" font-family="ui-monospace, monospace">baja N → emite y₀ al final O(N) pila</text>
+                <text x="16" y="88" fill="#cbd5e1" font-size="10" font-family="ui-monospace, monospace">En línea:</text>
+                <rect x="86" y="74" width="214" height="22" rx="4" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="1.4"/>
+                <text x="193" y="89" text-anchor="middle" fill="#bae6fd" font-size="9.5" font-family="ui-monospace, monospace">tras n+k entradas → emite yₙ O(1) mem</text>
+                <text x="160" y="124" text-anchor="middle" fill="#fde68a" font-size="9.5" font-family="ui-monospace, monospace">¿El retraso k está acotado?</text>
+              </svg>
+              <p class="concept-caption">Si el retraso de anticipación <code>k</code> es acotado, un autómata finito procesa muros infinitos al vuelo.</p>
+            </div>
+          </aside>
+        </div>
+
+        <div class="lab-container" id="lab-ch7"></div>
+      </section>
+
+      <!-- CAPÍTULO 8 -->
+      <section class="chapter" id="cap-8">
+        <div class="chapter-intro-grid">
+          <div class="chapter-text">
+            <div class="chapter-header">
+              <div class="chapter-kicker">Capítulo 08 · Máquinas finitas, algoritmo infinitario y espuelas</div>
+              <h2>Transductores deterministas: cómo cruzar muros infinitos en tiempo lineal</h2>
+            </div>
+
+            <div class="prose">
+              <p>
+                Para construir una máquina de transición en línea, Tatham parte de un <strong>reconocedor de adyacencia</strong>:
+                un autómata finito que recibe los dos caminos intercalados <code>(A,1,B,2) → (B,U) → (B,U) → (U,U)</code> manteniendo un par de estados <code>(tesela_L, arista_L | tesela_R, arista_R)</code>.
+                Si ambos sub-autómatas alcanzan caras opuestas de una arista <em>interna</em>, entra en un estado de aceptación; desde allí solo verifica que el resto de los padres coincidan.
+              </p>
+              <p>
+                Luego aplicamos dos transformaciones de lenguajes regulares: primero reinterpretamos cada par <code>(x, y)</code> como transición no determinista (NFA) que lee <code>x</code> y escribe <code>y</code>;
+                después lo <strong>determinizamos por subconjuntos con búfer de salida pendiente</strong> <code>{(estado_NFA, pendiente)}</code>: apenas todas las ramas candidatas comparten un prefijo común, el DFA emite ese prefijo en la arista y guarda solo los sufijos.
+                Para Penrose P2 esto produce una máquina exacta y completa de <strong>29 estados</strong> (análogo al autómata P2 completo de Tatham).
+              </p>
+              <p>
+                Con el transductor listo, el <strong>algoritmo infinitario <code>(s, r)</code></strong> alimenta el prefijo <code>s</code> y luego repite el período <code>r</code> registrando pares <code>(estado_DFA, índice_en_r)</code>:
+                apenas se repite uno, extrae exactamente la salida periódica del otro lado del muro (<code>A1 B (AB)^∞ → B2 A (BA)^∞</code>).
+                <button type="button" class="inline-action" data-cmd="ch8-p2-wall">Ejecutar cruce infinitario en P2</button>
+              </p>
+              <p>
+                Al probar la misma receta en sistemas complejos (Spectre 9-hex o Hat HTPF), surgen <strong>espuelas de grosor cero</strong>: el reconocedor ingenuo falla el test exhaustivo de <strong>completitud sobre el producto cartesiano</strong>.
+                ¿Solución de Tatham? <em>Deslizarse lateralmente («slide-sideways»)</em> por aristas geométricamente obligadas hasta otra pareja de bordes libre de espuelas.
+                <button type="button" class="inline-action" data-cmd="ch8-spur-fail">Ver falla por espuela y arreglo slide-sideways</button>
+              </p>
+            </div>
+
+            <div class="editorial-table-wrap">
+              <table class="editorial-table">
+                <thead>
+                  <tr><th>Propiedad</th><th>Algoritmo 2 Recursivo (Cap. 5)</th><th>Transductor Determinista FST (Cap. 8)</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Tablas en ejecución</td><td>Múltiples mapas + metamaps</td><td><strong>Una única tabla estado × símbolo</strong></td></tr>
+                  <tr><td>Tiempo y memoria</td><td>Backtracking ocasional; pila Ω(N)</td><td><strong>O(N) garantizado; memoria O(1)</strong></td></tr>
+                  <tr><td>Muros infinitos (s, r)</td><td>Bucle infinito / stack overflow</td><td><strong>Detecta ciclo (q, i) en tiempo finito</strong></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <aside class="concept-panel" aria-label="Ilustraciones conceptuales del Capítulo 8">
+            <div class="concept-card">
+              <p class="concept-card-title">8A · Reconocedor intercalado (xᵢ, yᵢ)</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Reconocedor de adyacencia leyendo pares de coordenadas">
+                <rect x="14" y="20" width="90" height="34" rx="6" fill="rgba(56,189,248,0.14)" stroke="#38bdf8" stroke-width="1.4"/>
+                <text x="59" y="41" text-anchor="middle" fill="#e0f2fe" font-size="10" font-family="ui-monospace, monospace">(A.1 | B.2)</text>
+                <line x1="104" y1="37" x2="144" y2="37" stroke="#94a3b8" stroke-width="1.5"/>
+                <text x="124" y="29" text-anchor="middle" fill="#fde68a" font-size="9.5" font-family="ui-monospace, monospace">B,U</text>
+                <rect x="144" y="20" width="90" height="34" rx="6" fill="rgba(255,46,196,0.14)" stroke="#ff2ec4" stroke-width="1.4"/>
+                <text x="189" y="41" text-anchor="middle" fill="#fbcfe8" font-size="10" font-family="ui-monospace, monospace">(B.2 | U.0)</text>
+                <line x1="189" y1="54" x2="189" y2="78" stroke="#34d399" stroke-width="1.5"/>
+                <text x="206" y="70" fill="#a7f3d0" font-size="9.5" font-family="ui-monospace, monospace">B,U → interno</text>
+                <circle cx="189" cy="104" r="18" fill="rgba(16,185,129,0.22)" stroke="#34d399" stroke-width="1.6"/>
+                <circle cx="189" cy="104" r="14" fill="none" stroke="#34d399" stroke-width="1"/>
+                <text x="189" y="108" text-anchor="middle" fill="#d1fae5" font-size="9.5" font-weight="700" font-family="ui-monospace, monospace">ACC:U</text>
+              </svg>
+              <p class="concept-caption">Rastrea bordes externos pareja a pareja; cuando ambas caras se encuentran dentro de un mismo padre, acepta.</p>
+            </div>
+
+            <div class="concept-card">
+              <p class="concept-card-title">8B · Determinización con prefijo común</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Determinización de NFA con emisión de prefijo común">
                 <rect x="14" y="44" width="96" height="44" rx="7" fill="rgba(56,189,248,0.14)" stroke="#38bdf8" stroke-width="1.4"/>
                 <text x="62" y="63" text-anchor="middle" fill="#e0f2fe" font-size="9.5" font-family="ui-monospace, monospace">{(1,"x"),(2,"y")}</text>
-                <text x="62" y="79" text-anchor="middle" fill="#94a3b8" font-size="8.5" font-family="ui-monospace, monospace">sin prefijo común</text>
+                <text x="62" y="79" text-anchor="middle" fill="#94a3b8" font-size="8.5" font-family="ui-monospace, monospace">LCP = "" (espera)</text>
                 <line x1="110" y1="66" x2="178" y2="66" stroke="#fbbf24" stroke-width="1.6"/>
                 <text x="144" y="56" text-anchor="middle" fill="#fde68a" font-size="9.5" font-family="ui-monospace, monospace">b / emite "x"</text>
                 <rect x="178" y="44" width="128" height="44" rx="7" fill="rgba(16,185,129,0.14)" stroke="#34d399" stroke-width="1.4"/>
                 <text x="242" y="63" text-anchor="middle" fill="#d1fae5" font-size="9.5" font-family="ui-monospace, monospace">{(3,"z"),(4,"w")}</text>
-                <text x="242" y="79" text-anchor="middle" fill="#6ee7b7" font-size="8.5" font-family="ui-monospace, monospace">pendiente recortado</text>
+                <text x="242" y="79" text-anchor="middle" fill="#6ee7b7" font-size="8.5" font-family="ui-monospace, monospace">solo queda sufijo</text>
               </svg>
-              <p class="concept-caption">Apenas todas las ramas comparten el primer símbolo pendiente (<code>"x"</code>), el DFA lo emite y conserva solo los sufijos.</p>
+              <p class="concept-caption">Si el retraso es acotado, el proceso converge; si las cadenas pendientes crecen sin límite, diverge.</p>
             </div>
 
             <div class="concept-card">
-              <p class="concept-card-title">7B · Bifurcación en el muro (F, 5)^∞</p>
-              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Ambigüedad HTPF entre (H,7) y (H,8) al cruzar (F,5)">
+              <p class="concept-card-title">8C · Deslizamiento lateral sobre espuelas</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Deslizamiento geométrico para evitar una espuela de grosor cero">
+                <line x1="36" y1="96" x2="140" y2="96" stroke="#ef4444" stroke-width="2.5"/>
+                <line x1="140" y1="96" x2="266" y2="96" stroke="#34d399" stroke-width="2.5"/>
+                <text x="88" y="84" text-anchor="middle" fill="#fca5a5" font-size="9.5" font-family="ui-monospace, monospace">D#0 ↔ G#4 (espuela S)</text>
+                <text x="203" y="84" text-anchor="middle" fill="#a7f3d0" font-size="9.5" font-family="ui-monospace, monospace">D#1 ↔ G#3 (válido ✓)</text>
+                <path d="M 88 106 Q 145 130 203 106" fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-dasharray="4 3"/>
+                <text x="145" y="132" text-anchor="middle" fill="#fde68a" font-size="9.5" font-family="ui-monospace, monospace">equivalencia rígida de bordes</text>
+              </svg>
+              <p class="concept-caption">Cuando un borde cae en una espuela <code>0</code>-grosor, la geometría rígida del par fuerza el contacto en aristas vecinas válidas.</p>
+            </div>
+          </aside>
+        </div>
+
+        <div class="lab-container" id="lab-ch8"></div>
+      </section>
+
+      <!-- CAPÍTULO 9 -->
+      <section class="chapter" id="cap-9">
+        <div class="chapter-intro-grid">
+          <div class="chapter-text">
+            <div class="chapter-header">
+              <div class="chapter-kicker">Capítulo 09 · The hats tiling (aperiodic-transducers)</div>
+              <h2>La anomalía de The Hat: cuando HTPF diverge por ambigüedad real</h2>
+            </div>
+
+            <div class="prose">
+              <p>
+                ¿Por qué no aplicar directamente el transductor al sistema original de <em>The Hat</em>? Primero hay un obstáculo: en el HTPF solapado (<code>13/7/11/11</code>), cada sombrero tiene múltiples alias válidos y la máquina exige unicidad de salida.
+                Si adoptamos la versión <strong>HTPF sin solapamientos</strong> (usando las reglas de borde de 5 tipos de <em>Dynamics and topology of the Hat family</em> más espuelas automáticas en <code>P, T, H</code>), el reconocedor pasa el test de completitud… pero <strong>la determinización diverge sin límite</strong>.
+              </p>
+              <p>
+                Los diagnósticos revelaron la causa exacta: la cadena infinita <code>(hat, 11), (F, 0), (F, 5)^∞</code> describe un muro infinito con <strong>dos continuaciones válidas distintas</strong>:
+                <code>(hat, 4), (H, 0), (H, 7)^∞</code> y <code>(hat, 0), (H, 2), (H, 8)^∞</code>. Ningún prefijo finito por largo que sea permite decidir entre ambas; los búferes de salida pendiente crecen indefinidamente.
+                <button type="button" class="inline-action" data-cmd="ch8-htpf-div">Ver divergencia en el banco FST</button>
+              </p>
+              <p>
+                Al trazar ambos lados mediante <strong>poda unidireccional de NFA</strong> (factible al cruzar desde <code>(H,7)^∞</code> o <code>(H,8)^∞</code> hacia <code>(F,5)^∞</code>), Tatham se llevó una sorpresa enorme: casi todo el plano es idéntico.
+                Todo sombrero proveniente de metateselas <code>F</code> es <strong>100% invariante</strong>; solo difiere un sendero autosimilar de piezas <code>H, T, P</code> que se explica por la <strong>casi-simetría de rotación a 120° de la regla <code>H</code></strong> (8 de las 13 metateselas de orden 1 conservan posición y flecha exacta!).
+                <button type="button" class="inline-action" data-cmd="ch9-diff-lv3">Inspeccionar diff exacto en H₃ (1.156 Hats)</button>
+              </p>
+            </div>
+
+            <div class="formula-strip">
+              Muro ambiguo HTPF: (hat, 11), (F, 0), (F, 5)^∞ ──► { (hat, 4), (H, 0), (H, 7)^∞  ∨  (hat, 0), (H, 2), (H, 8)^∞ }
+            </div>
+          </div>
+
+          <aside class="concept-panel" aria-label="Ilustraciones conceptuales del Capítulo 9">
+            <div class="concept-card">
+              <p class="concept-card-title">9A · Bifurcación en (F, 5)^∞</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Ambigüedad HTPF entre (H,7) y (H,8)">
                 <rect x="14" y="48" width="84" height="40" rx="6" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="1.5"/>
                 <text x="56" y="72" text-anchor="middle" fill="#e0f2fe" font-size="10.5" font-family="ui-monospace, monospace">(F, 5)^∞</text>
                 <line x1="98" y1="62" x2="182" y2="34" stroke="#f59e0b" stroke-width="1.6"/>
@@ -597,19 +774,126 @@
                 <rect x="182" y="86" width="122" height="36" rx="6" fill="rgba(236,72,153,0.16)" stroke="#ec4899" stroke-width="1.4"/>
                 <text x="243" y="108" text-anchor="middle" fill="#fbcfe8" font-size="10" font-family="ui-monospace, monospace">(hat,0), (H,2), (H,8)^∞</text>
               </svg>
-              <p class="concept-caption">Ambas ramas son válidas hasta el infinito: difieren en un sendero autosimilar H/T/P rotado 120°.</p>
+              <p class="concept-caption">Incluso el primer símbolo vecino (<code>arista 4</code> vs <code>arista 0</code>) permanece indeterminado tras infinitos <code>(F,5)</code>.</p>
+            </div>
+
+            <div class="concept-card">
+              <p class="concept-card-title">9B · Poda de NFA asimétrica</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Poda unidireccional de estados muertos en el reconocedor">
+                <rect x="20" y="24" width="120" height="32" rx="6" fill="rgba(239,68,68,0.14)" stroke="#ef4444" stroke-width="1.3"/>
+                <text x="80" y="44" text-anchor="middle" fill="#fca5a5" font-size="10" font-family="ui-monospace, monospace">(F,5) → {H7, H8} ✗</text>
+                <rect x="176" y="24" width="124" height="32" rx="6" fill="rgba(16,185,129,0.16)" stroke="#34d399" stroke-width="1.4"/>
+                <text x="238" y="44" text-anchor="middle" fill="#a7f3d0" font-size="10" font-family="ui-monospace, monospace">(H,7) → (F,5) ✓</text>
+                <rect x="176" y="76" width="124" height="32" rx="6" fill="rgba(16,185,129,0.16)" stroke="#34d399" stroke-width="1.4"/>
+                <text x="238" y="96" text-anchor="middle" fill="#a7f3d0" font-size="10" font-family="ui-monospace, monospace">(H,8) → (F,5) ✓</text>
+                <text x="80" y="94" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-family="ui-monospace, monospace">La poda detecta unicidad</text>
+              </svg>
+              <p class="concept-caption">Cruzar el muro en sentido inverso sí tiene solución única al eliminar callejones sin salida del reconocedor.</p>
+            </div>
+
+            <div class="concept-card">
+              <p class="concept-card-title">9C · Casi-simetría 120° de H</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Casi simetría rotacional de 120 grados en la expansión de H">
+                <polygon points="82,22 134,52 134,112 82,142 30,112 30,52" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1.5"/>
+                <text x="82" y="84" text-anchor="middle" fill="#e0f2fe" font-size="10.5" font-family="ui-monospace, monospace">H₃ (1.156)</text>
+                <text x="160" y="78" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700" font-family="ui-monospace, monospace">↻ 120°</text>
+                <rect x="188" y="34" width="118" height="84" rx="8" fill="rgba(255,255,255,0.04)" stroke="#64748b" stroke-width="1.2"/>
+                <text x="247" y="56" text-anchor="middle" fill="#bae6fd" font-size="10" font-family="ui-monospace, monospace">1.003 idénticos</text>
+                <text x="247" y="76" text-anchor="middle" fill="#fde68a" font-size="10" font-family="ui-monospace, monospace">153 rotados H/T/P</text>
+                <text x="247" y="96" text-anchor="middle" fill="#34d399" font-size="10" font-weight="700" font-family="ui-monospace, monospace">0 sombreros F!</text>
+              </svg>
+              <p class="concept-caption">Las seis metateselas <code>F</code> de la expansión nunca cambian ni de posición ni de orientación al rotar 120°.</p>
             </div>
           </aside>
         </div>
 
-        <div class="lab-container" id="lab-ch7"></div>
+        <div class="lab-container" id="lab-ch9"></div>
+      </section>
+
+      <!-- CAPÍTULO 10 -->
+      <section class="chapter" id="cap-10">
+        <div class="chapter-intro-grid">
+          <div class="chapter-text">
+            <div class="chapter-header">
+              <div class="chapter-kicker">Capítulo 10 · Sistema 10-Hex, plausibilidad local y autómatas avanzados</div>
+              <h2>El sistema de 10 hexágonos (Ping y Klee), simetrías y búsquedas automáticas</h2>
+            </div>
+
+            <div class="prose">
+              <p>
+                Cuando Tatham creía que <em>The Hat</em> no admitía transductor determinista, <strong>Bowen Ping y Brad Klee</strong> publicaron un sistema alternativo de <strong>10 metateselas hexagonales</strong> (<code>A..M</code> sin <code>I, F, H</code>) mucho más cercano al de Spectre:
+                nueve hexágonos generan un único sombrero y solo <code>M</code> genera dos (uno de ellos la antitesela reflejada). Aunque 7 reglas hex-a-hex y <code>D→hat</code> poseen espuelas, el algoritmo automático las resuelve y el transductor <strong>converge con éxito</strong>.
+              </p>
+              <p>
+                ¿Cómo evitó la ambigüedad de <code>(F,5)^∞</code>? Resulta que los sombreros cercanos al sendero variable forman un <strong>aura de etiquetas hexagonales</strong> que cruza el muro: las cadenas <code>(A, 2)^∞</code> y <code>(E, 2)^∞</code> describen exactamente la <em>misma geometría</em> en el sector <code>F</code> inferior,
+                pero su etiqueta hex superior distingue qué variante le corresponde — pasando además de 2 superteselas a <strong>3 superteselas</strong> con distinta topología (unión triple en <code>(A,2)</code> vs separadas en <code>(E,2)</code>).
+                De ahí nace la lección matemática profunda del artículo: un transductor demuestra unicidad de vecino <strong>localmente plausible</strong> (cualquier prefijo finito aparece en superteselas finitas), pero no prohíbe otra codificación para la misma geometría!
+              </p>
+              <p>
+                Finalmente, combinando este sistema con búsquedas sobre el reconocedor se obtienen los <strong>tres teselados simétricos de The Hat</strong> (dos con simetría ternaria alternada <code>(E,6)(G,2)</code> / <code>(G,2)(E,6)</code> y uno con simetría binaria <code>(G,4)^∞</code> descubierto automáticamente al restringir aristas iguales),
+                un <strong>buscador inverso de coordenadas DFA</strong> para un parche sin etiquetas, y un <strong>buscador de muros infinitos</strong> eliminando estados de aceptación (donde nodos con 2+ ciclos generan infinitos no numerables muros aperiódicos!).
+                <button type="button" class="inline-action" data-cmd="ch10-twofold">Mostrar simetría binaria (G,4)^∞</button>
+              </p>
+            </div>
+          </div>
+
+          <aside class="concept-panel" aria-label="Ilustraciones conceptuales del Capítulo 10">
+            <div class="concept-card">
+              <p class="concept-card-title">10A · Sistema 10-Hex y supertesela M</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Diez hexágonos donde M contiene dos sombreros">
+                <polygon points="74,26 112,48 112,92 74,114 36,92 36,48" fill="rgba(56,189,248,0.14)" stroke="#38bdf8" stroke-width="1.5"/>
+                <text x="74" y="66" text-anchor="middle" fill="#e0f2fe" font-size="10.5" font-weight="700" font-family="ui-monospace, monospace">9 hexes</text>
+                <text x="74" y="84" text-anchor="middle" fill="#bae6fd" font-size="9.5" font-family="ui-monospace, monospace">1 Hat c/u</text>
+                <polygon points="222,26 260,48 260,92 222,114 184,92 184,48" fill="rgba(37,99,235,0.25)" stroke="#60a5fa" stroke-width="1.6"/>
+                <text x="222" y="66" text-anchor="middle" fill="#bfdbfe" font-size="10.5" font-weight="700" font-family="ui-monospace, monospace">Hex M</text>
+                <text x="222" y="84" text-anchor="middle" fill="#93c5fd" font-size="9.5" font-family="ui-monospace, monospace">Hat + Antitesela</text>
+                <text x="160" y="133" text-anchor="middle" fill="#34d399" font-size="9.5" font-family="ui-monospace, monospace">Determiniza sin divergencia ✓</text>
+              </svg>
+              <p class="concept-caption">Ping &amp; Klee sustituyen HTPF por 10 hexágonos de expansión de 7 hijos (6 en M) que codifican contexto extra.</p>
+            </div>
+
+            <div class="concept-card">
+              <p class="concept-card-title">10B · Plausibilidad local y aura</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Comparación entre codificación (A,2) y (E,2)">
+                <rect x="18" y="24" width="132" height="90" rx="7" fill="rgba(245,158,11,0.10)" stroke="#f59e0b" stroke-width="1.3"/>
+                <text x="84" y="44" text-anchor="middle" fill="#fde68a" font-size="10" font-weight="700" font-family="ui-monospace, monospace">Unión triple (A,2)</text>
+                <circle cx="84" cy="74" r="3" fill="#fff"/>
+                <line x1="84" y1="74" x2="36" y2="54" stroke="#f59e0b" stroke-width="1.4"/>
+                <line x1="84" y1="74" x2="132" y2="54" stroke="#f59e0b" stroke-width="1.4"/>
+                <line x1="84" y1="74" x2="84" y2="108" stroke="#f59e0b" stroke-width="1.4"/>
+                <rect x="170" y="24" width="132" height="90" rx="7" fill="rgba(236,72,153,0.10)" stroke="#ec4899" stroke-width="1.3"/>
+                <text x="236" y="44" text-anchor="middle" fill="#fbcfe8" font-size="10" font-weight="700" font-family="ui-monospace, monospace">Separadas (E,2)</text>
+                <line x1="184" y1="70" x2="288" y2="70" stroke="#ec4899" stroke-width="1.4"/>
+                <line x1="184" y1="92" x2="288" y2="92" stroke="#ec4899" stroke-width="1.4"/>
+                <text x="236" y="84" text-anchor="middle" fill="#f9a8d4" font-size="9" font-family="ui-monospace, monospace">(M,0) en el medio</text>
+              </svg>
+              <p class="concept-caption">Mismos sombreros en el sector inferior, distinta jerarquía hexagonal y distinto vecino localmente plausible.</p>
+            </div>
+
+            <div class="concept-card">
+              <p class="concept-card-title">10C · Ciclos en reconocedor sin ACC</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Dos ciclos compartiendo un nodo generan muros aperiódicos">
+                <circle cx="160" cy="72" r="18" fill="#1e293b" stroke="#38bdf8" stroke-width="1.6"/>
+                <text x="160" y="76" text-anchor="middle" fill="#e0f2fe" font-size="9.5" font-weight="700" font-family="ui-monospace, monospace">A1|B2</text>
+                <path d="M 142 66 C 60 10, 60 134, 142 78" fill="none" stroke="#f59e0b" stroke-width="1.6"/>
+                <text x="64" y="75" text-anchor="middle" fill="#fde68a" font-size="9.5" font-family="ui-monospace, monospace">Ciclo C₁</text>
+                <path d="M 178 66 C 260 10, 260 134, 178 78" fill="none" stroke="#ff2ec4" stroke-width="1.6"/>
+                <text x="254" y="75" text-anchor="middle" fill="#fbcfe8" font-size="9.5" font-family="ui-monospace, monospace">Ciclo C₂</text>
+                <text x="160" y="132" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-family="ui-monospace, monospace">Intercalar C₁ y C₂ → 2^ℵ₀ muros</text>
+              </svg>
+              <p class="concept-caption">Si un nodo tiene dos ciclos elementales tras borrar estados <code>ACC</code>, su combinación arbitraria produce un muro aperiódico.</p>
+            </div>
+          </aside>
+        </div>
+
+        <div class="lab-container" id="lab-ch10"></div>
       </section>
     </main>
   </div>
 
   <footer class="page-footer">
     <span>Proyecto independiente implementado desde cero en <code>teoria_simon_tatham/</code> (rama <code>teoria-simon-tatham</code>).</span>
-    <span>Basado en <a href="https://www.chiark.greenend.org.uk/~sgtatham/quasiblog/aperiodic-tilings/" target="_blank" rel="noopener noreferrer">Simon Tatham — Aperiodic Tilings</a>.</span>
+    <span>Basado en Simon Tatham: <a href="https://www.chiark.greenend.org.uk/~sgtatham/quasiblog/aperiodic-tilings/" target="_blank" rel="noopener noreferrer">Aperiodic Tilings</a> · <a href="https://www.chiark.greenend.org.uk/~sgtatham/quasiblog/aperiodic-spectre/" target="_blank" rel="noopener noreferrer">Spectre (4-Col)</a> · <a href="https://www.chiark.greenend.org.uk/~sgtatham/quasiblog/aperiodic-transducers/" target="_blank" rel="noopener noreferrer">Beyond the wall</a>.</span>
   </footer>
 </body>
 </html>
