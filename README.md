@@ -1,6 +1,6 @@
 # The Hat — Visualizador Interactivo de Teselado Aperiódico
 
-Aplicación web interactiva autocontenida en **un solo archivo HTML** ([index.html](index.html)) desarrollada con **WebGL2** (+ capa 2D superpuesta para textos), **Web Worker con TypedArrays planos** y **JavaScript puro**, diseñada para explorar el teselado aperiódico de la monotesela **The Hat** (*"An aperiodic monotile"*, Smith, Myers, Kaplan y Goodman-Strauss, 2023).
+Aplicación web interactiva basada en [index.html](index.html) desarrollada con **WebGL2** (+ capa 2D superpuesta para textos), **Web Worker** con motor **WebAssembly (C++ vía Zig)** y respaldo automático en **JavaScript puro**, diseñada para explorar el teselado aperiódico de la monotesela **The Hat** (*"An aperiodic monotile"*, Smith, Myers, Kaplan y Goodman-Strauss, 2023).
 
 El proyecto se construye de manera iterativa, documentando cada cambio en este documento y en [CHANGELOG.md](CHANGELOG.md).
 
@@ -8,11 +8,25 @@ El proyecto se construye de manera iterativa, documentando cada cambio en este d
 
 ## Cómo usarlo
 
-No requiere servidor ni dependencias externas:
+Para activar el motor **WebAssembly (`wasm/hat_engine.wasm`)**, serví la carpeta del proyecto con cualquier servidor estático local (por ejemplo):
 
-1. Abrir [index.html](index.html) directamente en cualquier navegador moderno.
-2. Usar los controles del panel lateral para aumentar o disminuir la cantidad de teselas o expandir generaciones completas de sustitución.
-3. Explorar libremente el plano:
+```bash
+python -m http.server 8080
+```
+
+Luego abrí `http://localhost:8080/index.html` en cualquier navegador moderno (el HUD inferior mostrará `Motor: WebGL2 + WASM`). Si abrís `index.html` directamente por `file:///`, la aplicación usa automáticamente el respaldo en JavaScript dentro del Web Worker (`WebGL2 + Worker (JS)`).
+
+### Recompilar el módulo WebAssembly (opcional)
+
+El binario compilado (`wasm/hat_engine.wasm`, 39.598 bytes) ya viene incluido en el repositorio. Si modificás [wasm/hat_engine.cpp](wasm/hat_engine.cpp), podés recompilarlo con **Zig 0.13+** (`zig c++`):
+
+- Windows (PowerShell): `./wasm/build.ps1`
+- Linux / macOS: `./wasm/build.sh`
+
+### Controles básicos
+
+1. Usar los controles del panel lateral para aumentar o disminuir la cantidad de teselas o expandir generaciones completas de sustitución.
+2. Explorar libremente el plano:
    - **Arrastrar con el mouse / puntero**: desplazar la cámara (*pan*).
    - **Rueda del mouse**: hacer *zoom* centrado en la posición del cursor.
    - **Atajos de teclado**:
@@ -50,7 +64,7 @@ Cada nivel jerárquico de metateselas puede activarse o desactivarse de manera i
 | **Nivel 3** | `H₃, T₃, P₃, F₃` | Verde (`#22e55c`) | `1.52×` (`1.15³`) |
 | **Nivel 4** | `H₄, T₄, P₄, F₄` | Amarillo (`#ffe600`) | `1.75×` (`1.15⁴`) |
 
-Para poder explorar las grillas completas de los cuatro niveles superiores, el motor soporta generaciones hasta **Nivel 6 (`372.100` teselas)** de forma asíncrona sin congelar la interfaz.
+Para poder explorar las grillas completas y el teselado a gran escala, el motor soporta generaciones hasta **Nivel 7 (`2.550.409` teselas)** de forma asíncrona en WebAssembly sin congelar la interfaz.
 
 ---
 
@@ -74,8 +88,8 @@ Aunque toda la aplicación reside en un único archivo HTML sin dependencias ext
 1. **`Geometry`**:
    - Primitivas vectoriales 2D, coordenadas hexagonales (`hexPt`) y álgebra de matrices afines $2 \times 3$ (`mul`, `inv`, `trot`, `ttrans`, `rotAbout`, `matchTwo`, `intersect`).
    - Definición del contorno canónico de 13 vértices de *The Hat* (`HAT_OUTLINE`).
-2. **`HatWorker` + `HatWorkerClient` (`#hatWorkerSource`)**:
-   - Implementación del sistema jerárquico de sustitución de cuatro metateselas **H, T, P, F** ejecutado en un **Blob Web Worker** en segundo plano para no bloquear el hilo principal:
+2. **`HatWorker` + Motor WebAssembly ([`wasm/hat_engine.cpp`](wasm/hat_engine.cpp))**:
+   - Implementación del sistema jerárquico de sustitución de cuatro metateselas **H, T, P, F** ejecutado en **WebAssembly** dentro de un **Blob Web Worker** en segundo plano (con respaldo JS automático):
      - **Nivel 0**: 4 teselas (clúster base `H₀`)
      - **Nivel 1**: 25 teselas (`10` metateselas de Niv. 0, `1` de Niv. 1)
      - **Nivel 2**: 169 teselas (`64` de Niv. 0, `10` de Niv. 1, `1` de Niv. 2)
@@ -83,7 +97,8 @@ Aunque toda la aplicación reside en un único archivo HTML sin dependencias ext
      - **Nivel 4**: 7.921 teselas (`3.025` de Niv. 0, `442` de Niv. 1, `64` de Niv. 2, `10` de Niv. 3, `1` de Niv. 4)
      - **Nivel 5**: 54.289 teselas (`20.737` de Niv. 0, `3.025` de Niv. 1, `442` de Niv. 2, `64` de Niv. 3, `10` de Niv. 4)
      - **Nivel 6**: 372.100 teselas (`142.129` de Niv. 0, `20.737` de Niv. 1, `3.025` de Niv. 2, `442` de Niv. 3, `64` de Niv. 4)
-   - Empaquetado directo en **TypedArrays planos** (`Float32Array`, `Int32Array`, `Uint8Array`) sin objetos por tesela y transferencia *zero-copy* (`Transferable`) de buffers listos para WebGL2 y de reglas ya trianguladas.
+     - **Nivel 7**: 2.550.409 teselas (`974.170` de Niv. 0, `142.129` de Niv. 1, `20.737` de Niv. 2, `3.025` de Niv. 3, `442` de Niv. 4)
+   - Memoria lineal contigua con arena persistente y *scratch*, *introsort* iterativo, evaluación de reglas y transferencia *zero-copy* (`Transferable`) de buffers listos para WebGL2.
 3. **`ViewportCamera`**:
    - Conversión bidireccional entre coordenadas de mundo y pantalla (con eje $Y$ matemático hacia arriba).
    - *Pan*, *zoom* centrado en el puntero y cálculo de encuadre automático (`fitBounds`) respetando el margen del panel lateral.
@@ -109,6 +124,7 @@ El detalle paso a paso de cada iteración se mantiene en [CHANGELOG.md](CHANGELO
 - **Iteración 7**: Conteo y renderizado efectivos con prioridad de capas (`RuleEngine.evaluateAll`): resolución exacta tesela por tesela para descontar automáticamente de las reglas inferiores cualquier metatesela cubierta por una regla activa de capa superior, evitando conteos duplicados y textos/colores superpuestos.
 - **Escalón 1**: Migración del renderizado geométrico a **WebGL2** instanciado (`WebGLRenderer`) + `<canvas id="textOverlay">` exclusivo para textos, triangulación exacta de *The Hat*, buffers prefijo $O(1)/O(\log M)$, memoización de `RuleEngine.evaluateAll` y desacople total de `syncUI()` durante el zoom.
 - **Escalón 2**: Generación de teselado y evaluación de reglas en **Blob Web Worker** usando **TypedArrays planos** sin objetos por tesela, transferencia *zero-copy* (`Transferable`), liberación de copias CPU tras subir a VRAM y soporte fluido hasta **Nivel 6 (`372.100` teselas)**.
+- **Escalón 3**: Motor geométrico, triangulación y evaluador de reglas portados a **C++ compilado a WebAssembly** ([`wasm/hat_engine.cpp`](wasm/hat_engine.cpp) → `wasm/hat_engine.wasm`) dentro del Web Worker, evicción LRU en VRAM/RAM y soporte hasta **Nivel 7 (`2.550.409` teselas)**.
 
 ---
 

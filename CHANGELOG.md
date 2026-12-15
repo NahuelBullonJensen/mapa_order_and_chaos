@@ -4,6 +4,23 @@ Este archivo documenta cada paso y funcionalidad agregada en la evolución del v
 
 ---
 
+## Escalón 3 — Motor geométrico y evaluador de reglas en WebAssembly (Nivel 7)
+
+### Objetivo
+Escalar la generación y evaluación de reglas hasta **Nivel 7 (`2.550.409` teselas)** dentro del navegador usando **WebAssembly** ejecutado en el Web Worker, reduciendo tiempos de cálculo y presión sobre el *Garbage Collector* mediante memoria lineal contigua.
+
+### Qué se agregó
+1. **Motor C++ freestanding compilado a WebAssembly ([`wasm/hat_engine.cpp`](wasm/hat_engine.cpp) → `wasm/hat_engine.wasm`)**:
+   - Binario WASM compacto de **39.598 bytes** sin dependencias de libc ni WASI, compilable de forma reproducible con Zig C++ (`wasm/build.ps1` / `wasm/build.sh`).
+   - Asignador de arena lineal en memoria WASM separado en zona persistente del nivel activo y zona *scratch* temporal (`release_scratch()`), más *introsort* iterativo $O(N \log N)$ para el ordenamiento radial y por `maxTileIndex`.
+   - Portación completa del sistema de sustitución H-T-P-F hasta **Nivel 7 (`2.550.409` teselas)**, triangulación exacta por *ear clipping* de *The Hat* y evaluador jerárquico de reglas con triangulación directa en memoria lineal.
+2. **Integración transparente en el Web Worker + mejoras de VRAM/LOD**:
+   - Carga vía `WebAssembly.instantiateStreaming` dentro de `#hatWorkerSource` con cola FIFO y lectura segura de `wasm.memory.buffer` tras cada crecimiento de memoria; respaldo automático al motor JS del Escalón 2 si se abre directo por `file:///`.
+   - Evicción LRU en `WebGLRenderer` para niveles pesados (`level >= 6`) para evitar duplicar buffers de Nivel 6 y 7 en VRAM/RAM, junto con LOD sub-píxel automático para grillas densas (`0..2`) al alejar la cámara y `camera.minScale = 0.015`.
+   - Verificado en Node.js (niveles 0..7 exactos: Nivel 6 en `121.7 ms`, Nivel 7 en `1194.0 ms`, reglas Nivel 7 en `22.57 ms`) y en Chrome Headless (`WebGL2 + WASM`, Nivel 5 en `49.1 ms`, Nivel 6 en `389.7 ms`, Nivel 7 = `2.550.409` teselas en `4101.5 ms` con `283` ticks de UI sin bloqueo, `553.6 MB` WASM pico, reglas Nivel 7 `441 sel.` / `147 sel.`, `0` errores consola/WebGL).
+
+---
+
 ## Escalón 2 — Web Worker + TypedArrays planos (Cálculo asíncrono hasta Nivel 6)
 
 ### Objetivo

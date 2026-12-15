@@ -914,7 +914,7 @@
         <h1>The Hat</h1>
         <p>Teselado aperiódico (monotesela)</p>
       </div>
-      <span class="badge">Escalón 2 · Worker</span>
+      <span class="badge">Escalón 3 · WASM</span>
     </div>
 
     <div class="divider"></div>
@@ -1273,7 +1273,7 @@
     <span class="hud-sep"></span>
     <span>Zoom: <span id="zoomReadout" class="hud-strong">100%</span></span>
     <span class="hud-sep"></span>
-    <span>Motor: <span id="engineReadout" class="hud-strong">WebGL2 + Worker</span></span>
+    <span>Motor: <span id="engineReadout" class="hud-strong">WebGL2 + WASM</span></span>
   </div>
 
   <div id="loadingPill" class="loading-pill" role="status" aria-live="polite">
@@ -1286,7 +1286,7 @@
 
     const HR3 = Math.sqrt(3) / 2;
     const IDENT = [1, 0, 0, 0, 1, 0];
-    const MAX_LEVEL = 6;
+    const MAX_LEVEL = 7;
     const MAX_GRID_LEVEL = 4;
 
     const pt = (x, y) => ({ x, y });
@@ -2308,20 +2308,277 @@
       };
     }
 
-    self.onmessage = (ev) => {
-      const msg = ev.data;
+    let wasmExports = null;
+    let wasmActive = false;
+    let wasmBuiltLevel = -1;
+
+    async function initWasmEngine(wasmUrl) {
+      if (!wasmUrl || typeof WebAssembly === 'undefined') {
+        wasmActive = false;
+        return false;
+      }
+      try {
+        const resp = await fetch(wasmUrl);
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        let inst;
+        if (typeof WebAssembly.instantiateStreaming === 'function') {
+          try {
+            const res = await WebAssembly.instantiateStreaming(resp.clone(), {});
+            inst = res.instance;
+          } catch (_) {
+            const buf = await resp.arrayBuffer();
+            const res = await WebAssembly.instantiate(buf, {});
+            inst = res.instance;
+          }
+        } else {
+          const buf = await resp.arrayBuffer();
+          const res = await WebAssembly.instantiate(buf, {});
+          inst = res.instance;
+        }
+        wasmExports = inst.exports;
+        wasmActive = true;
+        return true;
+      } catch (err) {
+        wasmExports = null;
+        wasmActive = false;
+        return false;
+      }
+    }
+
+    function buildAndPackLevelWasm(level) {
+      const tStart = performance.now();
+      const clamped = Math.max(0, Math.min(7, level));
+      const w = wasmExports;
+      if (!w.build_level(clamped)) {
+        throw new Error('WASM build_level failed at level ' + clamped);
+      }
+      wasmBuiltLevel = clamped;
+
+      const mem0 = w.memory.buffer;
+      const info = new Uint32Array(mem0, w.get_level_info_ptr(), 11);
+      const tileCount = info[0];
+      const tileInstances = new Float32Array(mem0, info[1], tileCount * 8).slice();
+      const tileMetaPrefix = new Int32Array(mem0, info[2], (tileCount + 1) * 4).slice();
+      const boundsPrefix = new Float32Array(mem0, info[3], (tileCount + 1) * 4).slice();
+      const M0 = info[4];
+      const baseMetaOverlay = {
+        count: M0,
+        centroids: new Float32Array(mem0, info[5], M0 * 2).slice(),
+        bboxes: new Float32Array(mem0, info[6], M0 * 4).slice(),
+        typeCode: new Uint8Array(mem0, info[7], M0).slice(),
+        maxTileIndex: new Int32Array(mem0, info[8], M0).slice()
+      };
+      let wasmMemBytes = info[10];
+
+      const gridLevels = [];
+      for (let lv = 0; lv <= MAX_GRID_LEVEL; ++lv) {
+        if (!w.build_grid_level(lv)) {
+          throw new Error('WASM build_grid_level failed at lv ' + lv);
+        }
+        const memG = w.memory.buffer;
+        const gInfo = new Uint32Array(memG, w.get_grid_info_ptr(), 5);
+        const M = gInfo[0];
+        const E = gInfo[1];
+        gridLevels.push({
+          sortedMaxTileIndex: new Int32Array(memG, gInfo[2], M).slice(),
+          edgePrefixCounts: new Int32Array(memG, gInfo[3], M).slice(),
+          segments: new Float32Array(memG, gInfo[4], E * 5).slice()
+        });
+        wasmMemBytes = w.get_heap_bytes();
+      }
+      w.release_scratch();
+
+      const transferList = [
+        tileInstances.buffer,
+        tileMetaPrefix.buffer,
+        boundsPrefix.buffer,
+        baseMetaOverlay.centroids.buffer,
+        baseMetaOverlay.bboxes.buffer,
+        baseMetaOverlay.typeCode.buffer,
+        baseMetaOverlay.maxTileIndex.buffer
+      ];
+      for (let lv = 0; lv <= MAX_GRID_LEVEL; ++lv) {
+        transferList.push(
+          gridLevels[lv].sortedMaxTileIndex.buffer,
+          gridLevels[lv].edgePrefixCounts.buffer,
+          gridLevels[lv].segments.buffer
+        );
+      }
+
+      let transferredBytes = 0;
+      for (let i = 0; i < transferList.length; ++i) {
+        transferredBytes += transferList[i].byteLength;
+      }
+
+      return {
+        payload: {
+          level: clamped,
+          tileCount,
+          tileInstances,
+          tileMetaPrefix,
+          boundsPrefix,
+          gridLevels,
+          baseMetaOverlay,
+          buildMs: performance.now() - tStart,
+          transferredBytes,
+          wasmMemBytes
+        },
+        transferList
+      };
+    }
+
+    function evaluateRulesWasm(level, visibleCount, rules, evalKey) {
+      const tStart = performance.now();
+      const w = wasmExports;
+      if (wasmBuiltLevel !== level) {
+        if (!w.build_level(level)) {
+          throw new Error('WASM build_level failed during eval at level ' + level);
+        }
+        w.release_scratch();
+        wasmBuiltLevel = level;
+      }
+
+      const nRules = rules.length;
+      if (nRules === 0) {
+        return {
+          payload: {
+            level,
+            visibleCount,
+            evalKey,
+            entries: [],
+            evalMs: performance.now() - tStart,
+            transferredBytes: 0,
+            wasmMemBytes: w.get_heap_bytes()
+          },
+          transferList: []
+        };
+      }
+
+      const inPtr = w.alloc_rule_input(nRules);
+      if (!inPtr) throw new Error('WASM alloc_rule_input failed');
+      const inBuf = new Int32Array(w.memory.buffer, inPtr, nRules * 10);
+      const ruleById = new Map();
+      for (let i = 0; i < nRules; ++i) {
+        const r = rules[i];
+        ruleById.set(r.id, r);
+        const o = i * 10;
+        inBuf[o + 0] = r.id;
+        inBuf[o + 1] = r.layer;
+        inBuf[o + 2] = r.zOrder;
+        inBuf[o + 3] = r.enabled ? 1 : 0;
+        inBuf[o + 4] = KIND_CODE[r.targetKind] || 0;
+        inBuf[o + 5] = r.targetLevel;
+        inBuf[o + 6] = r.parentLevel === null || r.parentLevel === undefined ? -1 : r.parentLevel;
+        inBuf[o + 7] = r.parentKind ? (KIND_CODE[r.parentKind] || 0) : 0;
+        inBuf[o + 8] = r.fillOpacity > 0 ? 1 : 0;
+        inBuf[o + 9] = r.labelText ? 1 : 0;
+      }
+
+      const outPtr = w.run_evaluate_rules(visibleCount, nRules);
+      if (!outPtr) throw new Error('WASM run_evaluate_rules failed');
+
+      const mem = w.memory.buffer;
+      const descs = new Uint32Array(mem, outPtr, nRules * 15);
+      const transferList = [];
+      const entries = [];
+
+      for (let i = 0; i < nRules; ++i) {
+        const d = i * 15;
+        const ruleId = descs[d + 0];
+        const rule = ruleById.get(ruleId);
+        const rawCount = descs[d + 1];
+        const effectiveCount = descs[d + 2];
+        const coveredCount = descs[d + 3];
+        const effectiveTileCount = descs[d + 4];
+        const polyPtr = descs[d + 5];
+        const polyLen = descs[d + 6];
+        const segPtr = descs[d + 7];
+        const segLen = descs[d + 8];
+        const textCount = descs[d + 9];
+
+        let polyVerts = null;
+        let edgeSegs = null;
+        let textMeta = null;
+
+        if (polyPtr && polyLen > 0) {
+          polyVerts = new Float32Array(mem, polyPtr, polyLen).slice();
+          transferList.push(polyVerts.buffer);
+        }
+        if (segPtr && segLen > 0) {
+          edgeSegs = new Float32Array(mem, segPtr, segLen).slice();
+          transferList.push(edgeSegs.buffer);
+        }
+        if (textCount > 0) {
+          const tCentroids = new Float32Array(mem, descs[d + 10], textCount * 2).slice();
+          const tBboxes = new Float32Array(mem, descs[d + 11], textCount * 4).slice();
+          const tEcOffsets = new Int32Array(mem, descs[d + 12], textCount + 1).slice();
+          const tEc = new Float32Array(mem, descs[d + 13], descs[d + 14]).slice();
+          textMeta = {
+            count: textCount,
+            centroids: tCentroids,
+            bboxes: tBboxes,
+            ecOffsets: tEcOffsets,
+            ec: tEc
+          };
+          transferList.push(
+            tCentroids.buffer,
+            tBboxes.buffer,
+            tEcOffsets.buffer,
+            tEc.buffer
+          );
+        }
+
+        entries.push({
+          ruleId,
+          rule,
+          rawCount,
+          effectiveCount,
+          coveredCount,
+          effectiveTileCount,
+          polyVerts,
+          edgeSegs,
+          textMeta
+        });
+      }
+
+      const wasmMemBytes = w.get_heap_bytes();
+      w.release_scratch();
+
+      let transferredBytes = 0;
+      for (let i = 0; i < transferList.length; ++i) {
+        transferredBytes += transferList[i].byteLength;
+      }
+
+      return {
+        payload: {
+          level,
+          visibleCount,
+          evalKey,
+          entries,
+          evalMs: performance.now() - tStart,
+          transferredBytes,
+          wasmMemBytes
+        },
+        transferList
+      };
+    }
+
+    let msgChain = Promise.resolve();
+    async function handleWorkerMsg(msg) {
       if (!msg || !msg.type) return;
       try {
-        if (msg.type === 'buildLevel') {
-          const { payload, transferList } = buildAndPackLevel(msg.level);
+        if (msg.type === 'init') {
+          const ok = await initWasmEngine(msg.wasmUrl);
+          self.postMessage({ type: 'ready', wasmActive: ok });
+        } else if (msg.type === 'buildLevel') {
+          const { payload, transferList } = wasmActive
+            ? buildAndPackLevelWasm(msg.level)
+            : buildAndPackLevel(msg.level);
           self.postMessage({ type: 'levelBuilt', reqId: msg.reqId, payload }, transferList);
         } else if (msg.type === 'evaluateRules') {
-          const { payload, transferList } = evaluateRulesInWorker(
-            msg.level,
-            msg.visibleCount,
-            msg.rules,
-            msg.evalKey
-          );
+          const { payload, transferList } = wasmActive
+            ? evaluateRulesWasm(msg.level, msg.visibleCount, msg.rules, msg.evalKey)
+            : evaluateRulesInWorker(msg.level, msg.visibleCount, msg.rules, msg.evalKey);
           self.postMessage({ type: 'rulesEvaluated', reqId: msg.reqId, payload }, transferList);
         }
       } catch (err) {
@@ -2331,6 +2588,10 @@
           error: err && err.message ? err.message : String(err)
         });
       }
+    }
+
+    self.onmessage = (ev) => {
+      msgChain = msgChain.then(() => handleWorkerMsg(ev.data));
     };
   </script>
 
@@ -2734,7 +2995,7 @@
         return [H_init, T_init, P_init, F_init];
       }
 
-      const MAX_LEVEL = 6;
+      const MAX_LEVEL = 7;
       const MAX_GRID_LEVEL = 4;
       const baseMetas = createBaseMetatiles();
 
@@ -2830,6 +3091,8 @@
         this.evalInFlight = null;
         this.pendingEval = null;
         this.activeBuildCount = 0;
+        this.wasmActive = false;
+        this.onReady = null;
         this.onBusyChange = null;
         this.onTelemetry = null;
 
@@ -2837,6 +3100,14 @@
         this.worker.onerror = (err) => {
           console.error('HatWorker error:', err);
         };
+
+        let wasmUrl = '';
+        try {
+          if (window.location && window.location.protocol !== 'file:') {
+            wasmUrl = new URL('wasm/hat_engine.wasm', window.location.href).href;
+          }
+        } catch (_) {}
+        this.worker.postMessage({ type: 'init', wasmUrl });
       }
 
       notifyBusy() {
@@ -2848,7 +3119,10 @@
       handleMessage(msg) {
         if (!msg || !msg.type) return;
 
-        if (msg.type === 'levelBuilt') {
+        if (msg.type === 'ready') {
+          this.wasmActive = !!msg.wasmActive;
+          if (this.onReady) this.onReady(this.wasmActive);
+        } else if (msg.type === 'levelBuilt') {
           const entry = this.levelRequests.get(msg.reqId);
           this.levelRequests.delete(msg.reqId);
           this.activeBuildCount = Math.max(0, this.activeBuildCount - 1);
@@ -2877,7 +3151,8 @@
             this.onTelemetry({
               kind: 'build',
               buildMs: p.buildMs,
-              transferredBytes: p.transferredBytes
+              transferredBytes: p.transferredBytes,
+              wasmMemBytes: p.wasmMemBytes || 0
             });
           }
           if (entry) entry.resolve(levelData);
@@ -2890,7 +3165,8 @@
             this.onTelemetry({
               kind: 'eval',
               evalMs: p.evalMs,
-              transferredBytes: p.transferredBytes
+              transferredBytes: p.transferredBytes,
+              wasmMemBytes: p.wasmMemBytes || 0
             });
           }
 
@@ -3073,7 +3349,7 @@
         this.x = 0;
         this.y = 0;
         this.scale = 34;
-        this.minScale = 0.04;
+        this.minScale = 0.015;
         this.maxScale = 260;
       }
 
@@ -3347,6 +3623,7 @@
         this.levelGpuCache = new Map();
         this.textWidthCache = new Map();
         this.ruleGpuCache = { key: null, entries: [] };
+        this.onEvictLevel = null;
 
         this.tileColorsFlat = new Float32Array(15);
         ['T', 'H', 'H1', 'F', 'P'].forEach((lbl, idx) => {
@@ -3691,6 +3968,25 @@
         }
 
         const gl = this.gl;
+
+        // Liberar VRAM de niveles pesados anteriores (>= 6) para evitar saturar GPU/RAM
+        if (levelData.level >= 6) {
+          for (const [otherData, otherRes] of this.levelGpuCache.entries()) {
+            if (otherData !== levelData && otherData.level >= 6) {
+              if (otherRes.tileVbo) gl.deleteBuffer(otherRes.tileVbo);
+              if (otherRes.tileFillVao) gl.deleteVertexArray(otherRes.tileFillVao);
+              if (otherRes.tileStrokeVao) gl.deleteVertexArray(otherRes.tileStrokeVao);
+              for (let lv = 0; lv < otherRes.gridGpu.length; ++lv) {
+                const gg = otherRes.gridGpu[lv];
+                if (gg.segVbo) gl.deleteBuffer(gg.segVbo);
+                if (gg.segVao) gl.deleteVertexArray(gg.segVao);
+              }
+              this.levelGpuCache.delete(otherData);
+              if (this.onEvictLevel) this.onEvictLevel(otherData.level);
+            }
+          }
+        }
+
         const { tileInstances, gridLevels } = levelData.gpu;
 
         const tileVbo = gl.createBuffer();
@@ -3923,8 +4219,8 @@
         const growth = PALETTE.GRID_THICKNESS_GROWTH;
         const slp = this.segLineProg;
 
-        // 3) Grilla Nivel 0 (H0, T0, F0, P0)
-        if (gridVisible[0] && count > 0) {
+        // 3) Grilla Nivel 0 (H0, T0, F0, P0) con LOD sub-píxel
+        if (gridVisible[0] && count > 0 && camera.scale >= 0.45) {
           const g0 = gpuRes.gridGpu[0];
           const complete0 = HatEngine.countCompleteBefore(g0.sortedMaxTileIndex, count);
           const segCount0 = complete0 > 0 ? g0.edgePrefixCounts[complete0 - 1] : 0;
@@ -3958,6 +4254,8 @@
           let setupSegUniforms = false;
           for (let lv = 1; lv <= HatEngine.MAX_GRID_LEVEL; ++lv) {
             if (!gridVisible[lv]) continue;
+            if (lv === 1 && camera.scale < 0.16) continue;
+            if (lv === 2 && camera.scale < 0.06) continue;
             const glv = gpuRes.gridGpu[lv];
             const complete = HatEngine.countCompleteBefore(glv.sortedMaxTileIndex, count);
             const segCount = complete > 0 ? glv.edgePrefixCounts[complete - 1] : 0;
@@ -4319,7 +4617,7 @@
       const renderer = createRenderer(canvas, textOverlay);
       const camera = new ViewportCamera();
       const workerClient = new HatWorkerClient('hatWorkerSource');
-      const LEVEL_TILE_COUNTS = [4, 25, 169, 1156, 7921, 54289, 372100];
+      const LEVEL_TILE_COUNTS = [4, 25, 169, 1156, 7921, 54289, 372100, 2550409];
 
       const ui = {
         slider: document.getElementById('tileCountSlider'),
@@ -4589,6 +4887,8 @@
         workerEvalMs: 0,
         transferredBytes: 0,
         workerActive: true,
+        wasmActive: false,
+        wasmMemMB: 0,
         maxLevel: HatEngine.MAX_LEVEL,
         isBusy: () => workerClient.isBusy(),
         backend: renderer.isWebGL2 ? 'webgl2' : 'canvas2d',
@@ -4599,8 +4899,20 @@
       window.__hatMetrics = metrics;
 
       if (ui.engineReadout) {
-        ui.engineReadout.textContent = renderer.isWebGL2 ? 'WebGL2 + Worker' : 'Canvas 2D + Worker';
+        ui.engineReadout.textContent = renderer.isWebGL2 ? 'WebGL2 + WASM' : 'Canvas 2D + WASM';
       }
+
+      workerClient.onReady = (active) => {
+        metrics.wasmActive = active;
+        if (ui.engineReadout) {
+          ui.engineReadout.textContent =
+            (renderer.isWebGL2 ? 'WebGL2' : 'Canvas 2D') + (active ? ' + WASM' : ' + Worker (JS)');
+        }
+      };
+
+      renderer.onEvictLevel = (lv) => {
+        workerClient.levelCache.delete(lv);
+      };
 
       workerClient.onBusyChange = (busy) => {
         if (ui.loadingPill) {
@@ -4615,6 +4927,9 @@
         } else if (info.kind === 'eval') {
           metrics.workerEvalMs = info.evalMs;
           metrics.transferredBytes += info.transferredBytes;
+        }
+        if (info.wasmMemBytes) {
+          metrics.wasmMemMB = Number((info.wasmMemBytes / (1024 * 1024)).toFixed(1));
         }
       };
 
