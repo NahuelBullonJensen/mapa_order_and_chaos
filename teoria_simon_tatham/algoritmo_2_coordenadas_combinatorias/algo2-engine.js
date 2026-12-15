@@ -40,57 +40,7 @@
       metasByLevelAndKey.get(level).push({ kind: kind, xf: xf });
     }
 
-    function walk(def, xf, chain) {
-      const aff = grid.xfToAffine(xf);
-      const poly = def.shapeXY.map(function (p) { return htpf.transPt(aff, p); });
-      const nodeRec = {
-        level: def.level,
-        kind: def.kind,
-        slotIdx: chain.length > 0 ? chain[chain.length - 1].slotIdx : 0,
-        siblingCount: chain.length > 0 ? chain[chain.length - 1].siblingCount : 1,
-        shapeXY: poly,
-        xf: xf
-      };
-      const nextChain = chain.concat([nodeRec]);
-      recordLevelNode(def.level, def.kind, xf);
-
-      if (def.level === 0) {
-        for (let hi = 0; hi < def.hats.length; hi++) {
-          const h = def.hats[hi];
-          const totalXf = grid.composeTransform(xf, h.xf);
-          const hatPoly = htpf.getHatPolygonXY(totalXf);
-          const indices = nextChain.slice(1).map(function (c) { return c.slotIdx; }).concat([hi]);
-          const pathKey = indices.join('.');
-          const tile = {
-            id: tiles.length,
-            rootKind: rootKind,
-            rootLevel: rootLevel,
-            indices: indices,
-            pathKey: pathKey,
-            ancestors: nextChain,
-            hatIdx: hi,
-            hatSiblingCount: def.hats.length,
-            baseKind: def.kind,
-            label: h.label,
-            isReflected: totalXf.refl === 1,
-            xf: totalXf,
-            xfKey: grid.xfKey(totalXf),
-            poly: hatPoly,
-            aliases: []
-          };
-          tiles.push(tile);
-          tilesByPathKey.set(pathKey, tile);
-        }
-        return;
-      }
-
-      for (let ci = 0; ci < def.children.length; ci++) {
-        const ch = def.children[ci];
-        walk(ch.node, grid.composeTransform(xf, ch.xf), nextChain.map(function (x) { return x; }).map(function (x) { return x; }));
-      }
-    }
-
-    // Versión limpia de walk que pasa el slotIdx real de cada hijo
+    // Recorrido recursivo registrando el slotIdx real de cada hijo
     function buildTree(def, xf, ancestors, slotIdx, siblingCount) {
       const aff = grid.xfToAffine(xf);
       const poly = def.shapeXY.map(function (p) { return htpf.transPt(aff, p); });

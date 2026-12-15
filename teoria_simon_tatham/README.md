@@ -1,5 +1,83 @@
 # Teoría de Simon Tatham — Teselados Aperiódicos (*The Hat*)
 
-Aplicación interactiva en HTML y español basada en el artículo de Simon Tatham [**"Two algorithms for randomly generating aperiodic tilings"**](https://www.chiark.greenend.org.uk/~sgtatham/quasiblog/aperiodic-tilings/), enfocada específicamente en sus explicaciones y algoritmos sobre la monotesela **The Hat**.
+Aplicación web interactiva en HTML autocontenido y español dedicada a traducir, adaptar pedagógicamente y experimentar en vivo el artículo de Simon Tatham [**«Two algorithms for randomly generating aperiodic tilings»**](https://www.chiark.greenend.org.uk/~sgtatham/quasiblog/aperiodic-tilings/), enfocada **estrictamente en la monotesela aperiódica *The Hat***.
 
-> **Estado**: Carpeta inicializada en la rama `teoria-simon-tatham` (lista para comenzar el desarrollo interactivo).
+El proyecto fue implementado **desde cero de forma modular e independiente**, separando el núcleo matemático/visual compartido (`common/`) y una carpeta dedicada para cada algoritmo del artículo, junto con su especificación previa en **ASD-STE100** (inglés técnico simplificado y español técnico controlado).
+
+---
+
+## Cómo usarlo (`file:///` o servidor HTTP estático)
+
+La aplicación no utiliza pasos de compilación, empaquetadores ni peticiones `fetch()`/`type="module"`, por lo que funciona exactamente igual de dos formas:
+
+1. **Directamente desde archivo (`file:///`)**:
+   Abrí [`index.html`](index.html) haciendo doble clic en el explorador de archivos o desde el navegador.
+2. **Con servidor HTTP estático local**:
+   ```bash
+   python -m http.server 8080
+   ```
+   Luego abrí `http://localhost:8080/teoria_simon_tatham/index.html`.
+
+---
+
+## Capítulos interactivos en `index.html`
+
+| Capítulo | Tema pedagógico | Laboratorio en vivo |
+| :--- | :--- | :--- |
+| **1** | **El problema de generar teselados infinitos en computadora** (isomorfismo local, deriva en coma flotante y explosión exponencial sin poda) | Deslizador de precisión de mantisa (`8..53 bits`) y nivel de inflación (`1..3`) midiendo brechas de vértices y `%` de trabajo descartado |
+| **2** | **Anatomía de *The Hat* y su sistema de sustitución** (`13` lados = `8` cometas sobre `Z[ω]`, antitesela reflejada y metateselas `H, T, P, F`) | Explorador dual: anatomía interna de las 8 cometas + tablero interactivo de deflación/expansión por clic (disjunto `10/1/5/6` y solapado `13/7/11/11`) |
+| **3** | **Coordenadas Combinatorias (adiós flotantes)** | Clic en cualquier *Hat* para resaltar sus ancestros anidados, editar cada índice jerárquico en vivo y detectar alias en bordes solapados |
+| **4** | **Algoritmo 1 (Expansión recursiva desde raíz aleatoria con poda)** | Simulador paso a paso (*Paso*, *Auto*, *Completar*, *Reiniciar*, *Nueva semilla*) con lienzo espacial y árbol de recursión SVG sincronizado |
+| **5** | **Algoritmo 2 («Inventándolo sobre la marcha» / *Making it up as you go along*)** | Caminante infinito desde **1 sola tesela *The Hat***: clic en aristas libres para cruzar mediante `kitemap`/`metamap`, ver invención perezosa de padres y activar *Pan continuo infinito* |
+
+---
+
+## Arquitectura modular
+
+```text
+teoria_simon_tatham/
+├── index.html                                    # Artículo interactivo completo en español
+├── css/
+│   └── styles.css                                # Estética editorial oscura tipo Explorable Explanation
+├── js/
+│   └── page-app.js                               # Conector editorial (TOC, progreso y acciones en línea)
+├── common/                                       # Núcleo compartido (grillas, colores, Z[ω], Canvas HiDPI)
+│   ├── DOC_STE100_EN.md / DOC_STE100_ES.md       # Especificación ASD-STE100 (EN y ES)
+│   ├── prng.js                                   # Generador Mulberry32 determinista
+│   ├── palette.js                                # Paleta unificada de teselas HTPF, antitesela y grillas
+│   ├── hex-kite-grid.js                          # Aritmética exacta Z[ω] / D6 x Z² y grilla [3.4.6.4]
+│   ├── htpf-system.js                            # 8 cometas, 13 lados y sustitución HTPF sin recentrado
+│   ├── canvas-renderer.js                        # Cámara 2D HiDPI (pan, zoom, dibujo compartido)
+│   └── anatomy-view.js                           # Vista interactiva del Capítulo 2
+├── algoritmo_1_expansion_recursiva/              # Algoritmo 1 de Tatham desde cero
+│   ├── DOC_STE100_EN.md / DOC_STE100_ES.md       # Especificación ASD-STE100 (EN y ES)
+│   ├── algo1-engine.js                           # Simulador de deriva flotante y stepper con poda segura
+│   └── algo1-view.js                             # Vistas interactivas de Capítulos 1 y 4
+├── algoritmo_2_coordenadas_combinatorias/        # Algoritmo 2 de Tatham desde cero
+│   ├── DOC_STE100_EN.md / DOC_STE100_ES.md       # Especificación ASD-STE100 (EN y ES)
+│   ├── algo2-tables.js                           # Tablas kitemap, metamap y parentChoices ponderadas
+│   ├── algo2-engine.js                           # Inspector de coordenadas y caminante infinito perezoso
+│   └── algo2-view.js                             # Vistas interactivas de Capítulos 3 y 5
+└── tests/                                        # Suite automatizada en Node.js (cero dependencias)
+    ├── test-ste100.js                            # Validador de reglas ASD-STE100 en los 6 documentos
+    ├── test-common.js                            # Axiomas Z[ω], 24 transiciones cometa y conteos HTPF
+    ├── test-algo1.js                             # Deriva flotante y completitud exacta de poda
+    ├── test-algo2.js                             # Consistencia de kitemap/metamap en 600+ teselas y 12 semillas
+    └── run-all.js                                # Ejecutor integral
+```
+
+---
+
+## Pruebas automatizadas
+
+Requiere únicamente **Node.js** (sin dependencias externas):
+
+```bash
+node teoria_simon_tatham/tests/run-all.js
+```
+
+Verifica automáticamente:
+1. Cumplimiento de formato **ASD-STE100** (glosario y límites de longitud por oración) en los 6 documentos `DOC_STE100_*.md`.
+2. Axiomas algebraicos de `D6 × Z²`, las 24 transiciones entre cometas y los conteos exactos `HTPF` (disjunto `25, 4, 14, 16 → H₂=169` y solapado `13, 7, 11, 11`).
+3. Completitud exacta de la poda del **Algoritmo 1** (`0` falsos negativos frente a la expansión completa sin poda).
+4. Invariante topológico sin colisiones del **Algoritmo 2** mediante *flood-fill* BFS de 600 teselas y caminatas aleatorias sobre 12 semillas en los 4 tipos iniciales (`H, T, P, F`).

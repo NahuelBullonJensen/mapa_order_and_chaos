@@ -158,7 +158,7 @@
         const isHatSlot = i === t.indices.length - 1;
         const ancParent = t.ancestors[i];
         const nextAnc = !isHatSlot ? t.ancestors[i + 1] : null;
-        const maxVal = isHatSlot ? t.hatSiblingCount - 1 : ancParent.siblingCount - 1;
+        const maxVal = isHatSlot ? t.hatSiblingCount - 1 : nextAnc.siblingCount - 1;
         const lvNum = isHatSlot ? 'Hat' : 'Niv.' + nextAnc.level;
         const curKind = isHatSlot ? t.label : nextAnc.kind;
         const color = isHatSlot ? '#38bdf8' : palette.getMetatileLevelStyle(nextAnc.level).stroke;
@@ -391,7 +391,7 @@
             isReflected: h.isReflected,
             colorMode: 'htpf',
             showKites: showKites && walker.hats.length <= 160,
-            showKiteIndices: walker.hats.length <= 24,
+            showKiteIndices: walker.hats.length <= 3,
             stroke: isLatest ? '#ffffff' : undefined,
             lineWidth: isLatest ? 2.6 : 1.15,
             label: walker.hats.length <= 60 ? '#' + h.id : null

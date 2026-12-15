@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Algoritmos de Simon Tatham para The Hat — Guía Interactiva</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpolygon points='24,8 40,8 46,18 36,24 44,44 26,56 14,42 22,28 10,20' fill='%2338bdf8' stroke='%230b0d12' stroke-width='4'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./css/styles.css" />
+  <!-- Carga clásica compatible con file:/// y HTTP estático sin build -->
+  <script defer src="./common/prng.js"></script>
+  <script defer src="./common/palette.js"></script>
+  <script defer src="./common/hex-kite-grid.js"></script>
+  <script defer src="./common/htpf-system.js"></script>
+  <script defer src="./common/canvas-renderer.js"></script>
+  <script defer src="./common/anatomy-view.js"></script>
+  <script defer src="./algoritmo_1_expansion_recursiva/algo1-engine.js"></script>
+  <script defer src="./algoritmo_1_expansion_recursiva/algo1-view.js"></script>
+  <script defer src="./algoritmo_2_coordenadas_combinatorias/algo2-tables.js"></script>
+  <script defer src="./algoritmo_2_coordenadas_combinatorias/algo2-engine.js"></script>
+  <script defer src="./algoritmo_2_coordenadas_combinatorias/algo2-view.js"></script>
+  <script defer src="./js/page-app.js"></script>
+</head>
+<body>
+  <div class="reading-progress-track" aria-hidden="true">
+    <div class="reading-progress-fill" id="reading-progress"></div>
+  </div>
+
+  <header class="hero">
+    <div class="hero-eyebrow">Explicación Interactiva · Monotesela The Hat</div>
+    <h1>Cómo generar teselados aperiódicos infinitos sin coma flotante</h1>
+    <p class="hero-lead">
+      Adaptación pedagógica e interactiva en español del artículo de Simon Tatham
+      <em>«Two algorithms for randomly generating aperiodic tilings»</em>, enfocada estrictamente
+      en la monotesela <strong>The Hat</strong>, sus metateselas jerárquicas y la navegación puramente combinatoria sobre cometas.
+    </p>
+    <div class="hero-meta-row">
+      <span class="meta-pill">Artículo original: <a href="https://www.chiark.greenend.org.uk/~sgtatham/quasiblog/aperiodic-tilings/" target="_blank" rel="noopener noreferrer">Simon Tatham (2023)</a></span>
+      <span class="meta-pill">Arquitectura modular: <code>common/</code> + <code>algoritmo_1</code> + <code>algoritmo_2</code></span>
+      <span class="meta-pill">Motor exacto sobre enteros <code>Z[ω]</code> (sin deriva flotante)</span>
+    </div>
+  </header>
+
+  <div class="page-layout">
+    <nav class="toc-rail" aria-label="Índice de capítulos">
+      <p class="toc-title">Contenido</p>
+      <ul class="toc-list">
+        <li><a class="toc-link active" href="#cap-1"><span class="toc-num">01</span>El problema infinito</a></li>
+        <li><a class="toc-link" href="#cap-2"><span class="toc-num">02</span>Anatomía de The Hat</a></li>
+        <li><a class="toc-link" href="#cap-3"><span class="toc-num">03</span>Coordenadas combinatorias</a></li>
+        <li><a class="toc-link" href="#cap-4"><span class="toc-num">04</span>Algoritmo 1 (Poda recursiva)</a></li>
+        <li><a class="toc-link" href="#cap-5"><span class="toc-num">05</span>Algoritmo 2 (Sobre la marcha)</a></li>
+      </ul>
+      <div class="toc-footer">
+        Cada gráfico ejecuta en vivo la implementación real de <code>common/</code>, <code>algoritmo_1</code> y <code>algoritmo_2</code>.
+      </div>
+    </nav>
+
+    <main class="article-stream">
+      <!-- CAPÍTULO 1 -->
+      <section class="chapter" id="cap-1">
+        <div class="chapter-header">
+          <div class="chapter-kicker">Capítulo 1</div>
+          <h2>El problema de generar teselados infinitos en computadora</h2>
+        </div>
+
+        <div class="prose">
+          <p>
+            Un teselado periódico (como un tablero de ajedrez o una malla hexagonal) es trivial de dibujar:
+            elegís una celda fundamental y repetís sus coordenadas <code>(x, y)</code> por traslación.
+            Pero en un <strong>teselado aperiódico</strong> como el de <strong>The Hat</strong> no existe ningún período que se repita.
+            Aun así, el plano infinito posee <em>isomorfismo local</em>: cualquier ventana finita que observes aparece infinitas veces en todo el plano,
+            y nuestro objetivo es generar al azar una ventana finita que sea <strong>localmente consistente</strong> con un teselado válido infinito.
+          </p>
+          <p>
+            ¿Qué pasa si intentamos hacerlo de forma ingenua? Partimos de una supertesela gigante y la subdividimos una y otra vez aplicando
+            multiplicaciones de matrices con coordenadas cartesianas en coma flotante <code>(x, y)</code>.
+            Pronto chocamos contra dos muros computacionales:
+          </p>
+          <ul>
+            <li>
+              <strong>Deriva numérica acumulada:</strong> La geometría de <em>The Hat</em> involucra alturas irracionales (<code>√3/2</code>) y rotaciones de 60°.
+              Tras varios niveles de multiplicación afín, los errores de redondeo separan vértices que deberían coincidir exactamente, abriendo grietas o haciendo fallar las pruebas de vecindad.
+              <button type="button" class="inline-action" data-cmd="ch1-low-bits">Ver grietas a 10 bits</button>
+            </li>
+            <li>
+              <strong>Explosión exponencial de trabajo inútil:</strong> Cada generación multiplica el número de teselas por <code>φ⁴ ≈ 6,854</code>.
+              Para recortar apenas unas decenas de teselas visibles dentro de una pantalla pequeña, el método ingenuo construye y descarta miles o millones de teselas fuera del borde.
+              <button type="button" class="inline-action" data-cmd="ch1-lv3-waste">Medir desperdicio en Nivel 3</button>
+            </li>
+          </ul>
+          <p>
+            <em>(Nota breve de contexto: en su artículo, Tatham comienza ilustrando estas dificultades sobre teselas de Penrose con razón áurea; aquí adaptamos sus ideas y algoritmos directamente a la monotesela <strong>The Hat</strong>).</em>
+          </p>
+        </div>
+
+        <div class="lab-container" id="lab-ch1"></div>
+      </section>
+
+      <!-- CAPÍTULO 2 -->
+      <section class="chapter" id="cap-2">
+        <div class="chapter-header">
+          <div class="chapter-kicker">Capítulo 2</div>
+          <h2>La anatomía de The Hat y su sistema de sustitución</h2>
+        </div>
+
+        <div class="prose">
+          <p>
+            Descubierta en 2023 por Smith, Myers, Kaplan y Goodman-Strauss, <strong>The Hat</strong> es una monotesela aperiódica construida al unir exactamente
+            <strong>8 cometas (<em>kites</em>)</strong> de la grilla trihexagonal deltoidal <code>[3.4.6.4]</code>.
+            Aunque geométricamente posee 13 lados, su frontera está formada por <strong>14 aristas de cometa</strong>: dos aristas cortas consecutivas quedan colineales formando un segmento de longitud 2.
+          </p>
+          <p>
+            Al vivir sobre una malla hexagonal, todos sus vértices viven exactamente en el anillo de enteros de Eisenstein <code>Z[ω]</code> (con <code>ω = 1/2 + i·√3/2</code>), sin necesidad de usar números flotantes hasta el instante final de dibujar en pantalla.
+          </p>
+        </div>
+
+        <div class="formula-strip">
+          Z[ω] = { a + b·ω | a, b ∈ Z } &nbsp;→&nbsp; rot60(a, b) = (-b, a+b) &nbsp;|&nbsp; reflX(a, b) = (a+b, -b) &nbsp;|&nbsp; x = a + 0.5b, y = (√3/2)b
+        </div>
+
+        <div class="prose">
+          <p>
+            Para probar y construir teselados infinitos de <em>The Hat</em>, las teselas individuales se agrupan en cuatro familias de <strong>metateselas jerárquicas</strong>:
+            <strong>H</strong> (hexágono de 4 Hats, donde uno es la única <button type="button" class="inline-action" data-cmd="ch2-antitile">antitesela reflejada H₁</button>),
+            <strong>T</strong> (triángulo de 1 Hat), <strong>P</strong> (paralelogramo de 2 Hats) y <strong>F</strong> (pentágono de 2 Hats).
+          </p>
+          <p>
+            Al inflar o deflacionar estas metateselas surge una distinción crucial en el artículo de Simon Tatham:
+            en una <strong>partición disjunta</strong> (<code>H:10, T:1, P:5, F:6</code> hijos), ninguna tesela se repite y las cantidades crecen como cuadrados de Fibonacci (<code>25 → 169 → 1.156</code>);
+            en cambio, si incluimos todas las metateselas que cruzan los bordes de una supertesela obtenemos la <strong>expansión solapada de Tatham</strong> (<code>H:13, T:7, P:11, F:11</code>), clave para cruzar fronteras sin perder vecinos.
+            <button type="button" class="inline-action" data-cmd="ch2-overlap">Probar expansión solapada 13/7/11/11</button>
+          </p>
+        </div>
+
+        <div class="lab-container" id="lab-ch2"></div>
+      </section>
+
+      <!-- CAPÍTULO 3 -->
+      <section class="chapter" id="cap-3">
+        <div class="chapter-header">
+          <div class="chapter-kicker">Capítulo 3</div>
+          <h2>Coordenadas Combinatorias (adiós flotantes)</h2>
+        </div>
+
+        <div class="prose">
+          <p>
+            La idea central de Simon Tatham es tan elegante como radical: <strong>dejar de identificar una tesela por su posición geométrica <code>(x, y)</code></strong>
+            y pasar a identificarla únicamente por su <strong>árbol genealógico discreto</strong>.
+            Si conocemos qué supertesela de nivel <em>k</em> contiene a qué metatesela de nivel <em>k−1</em>, y así sucesivamente hasta llegar al Hat y a su cometa <code>0..7</code>, obtenemos una secuencia finita de números enteros:
+          </p>
+        </div>
+
+        <div class="formula-strip">
+          Coordenada Combinatoria = [ raíz_k → índice_{k-1} → … → índice_0 (H₀/T₀/P₀/F₀) → hat_idx → cometa 0..7 ]
+        </div>
+
+        <div class="prose">
+          <p>
+            Esta representación inmune a la deriva numérica nunca acumula redondeos porque cada paso consiste solo en leer y reescribir enteros pequeños.
+            Sin embargo, tiene una sutileza fascinante en <em>The Hat</em>: debido a que las metateselas de bordes se solapan en el sistema <code>13/7/11/11</code>,
+            <strong>una misma tesela física cerca de un borde puede tener más de una coordenada combinatoria válida</strong> (no-unicidad).
+            <button type="button" class="inline-action" data-cmd="ch3-jump-alias">Localizar tesela con alias solapados</button>
+          </p>
+        </div>
+
+        <div class="lab-container" id="lab-ch3"></div>
+      </section>
+
+      <!-- CAPÍTULO 4 -->
+      <section class="chapter" id="cap-4">
+        <div class="chapter-header">
+          <div class="chapter-kicker">Capítulo 4</div>
+          <h2>Algoritmo 1: Expansión recursiva desde raíz aleatoria</h2>
+        </div>
+
+        <div class="prose">
+          <p>
+            El primer algoritmo que analiza Tatham mantiene la estructura jerárquica de arriba hacia abajo, pero evita la explosión exponencial mediante <strong>poda espacial</strong>:
+          </p>
+          <ol>
+            <li>Elegir una semilla pseudoaleatoria, un nivel raíz <code>K</code> suficientemente grande y una ventana objetivo aleatoria en el interior del parche.</li>
+            <li>En cada nodo de la recursión, comparar el círculo acotante de la metatesela (sumando el margen máximo de protrusión de sus hojas borde) contra el rectángulo del <em>viewport</em>.</li>
+            <li>Si la metatesela cae completamente fuera de la ventana, <strong>podar toda la rama de un golpe</strong> sin visitar ninguno de sus miles de descendientes; en caso contrario, descender hasta las hojas <em>The Hat</em>.</li>
+          </ol>
+        </div>
+
+        <div class="callout callout-warn">
+          <span class="callout-title">¿Por qué no basta el Algoritmo 1 para The Hat?</span>
+          Tatham señala dos debilidades prácticas de este enfoque: primero, exige fijar de antemano el nivel máximo <code>K</code> (si el usuario hace <em>pan</em> más allá del borde de la raíz, la aventura termina); segundo, las metateselas de <em>The Hat</em> presentan formas alargadas y protrusiones asimétricas cerca del contorno, por lo que muestrear una ventana uniforme requiere evitar los bordes distorsionados.
+          <button type="button" class="inline-action" data-cmd="ch4-border">Probar ventana cerca del borde</button>
+        </div>
+
+        <div class="lab-container" id="lab-ch4"></div>
+      </section>
+
+      <!-- CAPÍTULO 5 -->
+      <section class="chapter" id="cap-5">
+        <div class="chapter-header">
+          <div class="chapter-kicker">Capítulo 5</div>
+          <h2>Algoritmo 2: «Inventándolo sobre la marcha» (<em>Making it up as you go along</em>)</h2>
+        </div>
+
+        <div class="prose">
+          <p>
+            Para liberarse de fijar un nivel raíz de antemano y evitar por completo la geometría flotante al buscar vecinos, Tatham invierte el problema:
+            en lugar de bajar desde una raíz gigante, empezamos desde <strong>una única tesela The Hat</strong> y caminamos de arista en arista usando dos tablas finitas precalculadas sobre las 8 cometas:
+          </p>
+          <ul>
+            <li>
+              <strong><code>kitemap</code> (nivel 1):</strong> Dada una metatesela solapada de orden 1 (<code>H₁, T₁, P₁</code> o <code>F₁</code>), indica directamente a qué <code>(m0Idx, hatIdx, kiteIdx)</code> llegamos al cruzar cualquier arista <code>0..3</code> de una cometa, o responde <code>OUTSIDE</code> si salimos por el borde del mapa local.
+            </li>
+            <li>
+              <strong><code>metamap</code> (nivel 2):</strong> Cuando un paso cae fuera del <code>kitemap</code> actual, esta tabla reescribe un par adyacente <code>(slot_{lv}, slot_{lv-1})</code> de la coordenada hacia otra metatesela solapada equivalente ubicada más hacia el interior, donde el paso sí esté cubierto.
+            </li>
+            <li>
+              <strong>Inventar ancestros perezosamente al vuelo:</strong> Si la búsqueda sube buscando reescrituras hasta superar la cima conocida de la jerarquía (<code>sharedRoot</code>), el algoritmo consulta el diccionario de padres válidos ponderados por sus frecuencias asintóticas estacionarias (<code>H: 33,3% · F: 38,2% · P: 23,6% · T: 4,9%</code>), <strong>elige al azar un nuevo padre consistente</strong> y continúa como si siempre hubiera existido.
+              <button type="button" class="inline-action" data-cmd="ch5-invent-parent">Expandir primer anillo e inventar ancestros</button>
+            </li>
+          </ul>
+        </div>
+
+        <div class="editorial-table-wrap">
+          <table class="editorial-table">
+            <thead>
+              <tr>
+                <th>Propiedad</th>
+                <th>Algoritmo 1 (Poda recursiva)</th>
+                <th>Algoritmo 2 (Combinatorio perezoso)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Punto de partida</td>
+                <td>Metatesela raíz de nivel fijo <code>K</code></td>
+                <td>Una sola tesela <em>The Hat</em> en el origen</td>
+              </tr>
+              <tr>
+                <td>Exploración infinita (<em>pan</em>)</td>
+                <td>Limitada por el tamaño de la raíz</td>
+                <td>Ilimitada: inventa niveles <code>K+1, K+2...</code> bajo demanda</td>
+              </tr>
+              <tr>
+                <td>Búsqueda de vecinos</td>
+                <td>Descenso espacial por árbol y geometría</td>
+                <td>Reescritura discreta pura (<code>kitemap</code> + <code>metamap</code>)</td>
+              </tr>
+              <tr>
+                <td>Consistencia en ciclos cerrados</td>
+                <td>Garantizada por árbol único</td>
+                <td>Garantizada por compartir la misma <code>SharedRoot</code> global</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="lab-container" id="lab-ch5"></div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="page-footer">
+    <span>Proyecto independiente implementado desde cero en <code>teoria_simon_tatham/</code> (rama <code>teoria-simon-tatham</code>).</span>
+    <span>Basado en <a href="https://www.chiark.greenend.org.uk/~sgtatham/quasiblog/aperiodic-tilings/" target="_blank" rel="noopener noreferrer">Simon Tatham — Aperiodic Tilings</a>.</span>
+  </footer>
+</body>
+</html>
