@@ -50,6 +50,17 @@
       display: block;
       cursor: grab;
       touch-action: none;
+      z-index: 1;
+    }
+
+    #textOverlay {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      pointer-events: none;
+      z-index: 2;
     }
 
     #viewport.dragging {
@@ -858,6 +869,7 @@
 </head>
 <body>
   <canvas id="viewport"></canvas>
+  <canvas id="textOverlay"></canvas>
 
   <!-- Panel izquierdo: Controles generales y Grillas -->
   <aside class="panel panel-controls" aria-label="Controles del teselado The Hat">
@@ -866,7 +878,7 @@
         <h1>The Hat</h1>
         <p>Teselado aperiódico (monotesela)</p>
       </div>
-      <span class="badge">Iteración 7</span>
+      <span class="badge">Escalón 1 · WebGL2</span>
     </div>
 
     <div class="divider"></div>
@@ -1224,6 +1236,8 @@
     <span>Rueda: zoom</span>
     <span class="hud-sep"></span>
     <span>Zoom: <span id="zoomReadout" class="hud-strong">100%</span></span>
+    <span class="hud-sep"></span>
+    <span>Motor: <span id="engineReadout" class="hud-strong">WebGL2</span></span>
   </div>
 
   <script>
@@ -1410,10 +1424,115 @@
         hexPt(-1, 2)
       ];
 
+      // Triangulación exacta por ear clipping para polígonos simples (incluye cóncavos como The Hat).
+      function triangulateSimplePolygon(pts) {
+        const n = pts.length;
+        if (n < 3) return new Uint16Array(0);
+
+        let area2 = 0;
+        for (let i = 0; i < n; ++i) {
+          const a = pts[i];
+          const b = pts[(i + 1) % n];
+          area2 += a.x * b.y - b.x * a.y;
+        }
+        const orient = area2 >= 0 ? 1 : -1;
+
+        const cross2 = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+        const pointInTri = (p, a, b, c) => {
+          const c1 = cross2(a, b, p) * orient;
+          const c2 = cross2(b, c, p) * orient;
+          const c3 = cross2(c, a, p) * orient;
+          return c1 >= -1e-9 && c2 >= -1e-9 && c3 >= -1e-9;
+        };
+
+        const ring = [];
+        for (let i = 0; i < n; ++i) ring.push(i);
+        const indices = new Uint16Array((n - 2) * 3);
+        let outIdx = 0;
+        let guard = n * n;
+
+        let cursor = 0;
+        while (ring.length > 3 && guard-- > 0) {
+          const m = ring.length;
+          let clipped = false;
+          for (let step = 0; step < m; ++step) {
+            const idx = (cursor + step) % m;
+            const prev = ring[(idx - 1 + m) % m];
+            const curr = ring[idx];
+            const next = ring[(idx + 1) % m];
+
+            const a = pts[prev];
+            const b = pts[curr];
+            const c = pts[next];
+            if (cross2(a, b, c) * orient <= 1e-9) continue;
+
+            let hasInside = false;
+            for (let k = 0; k < m; ++k) {
+              const pIdx = ring[k];
+              if (pIdx === prev || pIdx === curr || pIdx === next) continue;
+              if (pointInTri(pts[pIdx], a, b, c)) {
+                hasInside = true;
+                break;
+              }
+            }
+            if (hasInside) continue;
+
+            indices[outIdx++] = prev;
+            indices[outIdx++] = curr;
+            indices[outIdx++] = next;
+            ring.splice(idx, 1);
+            cursor = idx % ring.length;
+            clipped = true;
+            break;
+          }
+          if (!clipped) break;
+        }
+
+        if (ring.length === 3 && outIdx + 3 <= indices.length) {
+          indices[outIdx++] = ring[0];
+          indices[outIdx++] = ring[1];
+          indices[outIdx++] = ring[2];
+        }
+        return indices;
+      }
+
+      const HAT_VERTS_F32 = new Float32Array(HAT_OUTLINE.length * 2);
+      for (let i = 0; i < HAT_OUTLINE.length; ++i) {
+        HAT_VERTS_F32[i * 2] = HAT_OUTLINE[i].x;
+        HAT_VERTS_F32[i * 2 + 1] = HAT_OUTLINE[i].y;
+      }
+
+      const HAT_TRI_INDICES = triangulateSimplePolygon(HAT_OUTLINE);
+
+      // 13 aristas × 6 vértices de quad × 6 floats (ax, ay, bx, by, u, v)
+      const QUAD_UV = [
+        [0, -1], [1, -1], [1, 1],
+        [0, -1], [1, 1], [0, 1]
+      ];
+      const HAT_EDGES_QUAD_F32 = new Float32Array(HAT_OUTLINE.length * 6 * 6);
+      {
+        let ptr = 0;
+        const n = HAT_OUTLINE.length;
+        for (let i = 0; i < n; ++i) {
+          const a = HAT_OUTLINE[i];
+          const b = HAT_OUTLINE[(i + 1) % n];
+          for (let q = 0; q < 6; ++q) {
+            HAT_EDGES_QUAD_F32[ptr++] = a.x;
+            HAT_EDGES_QUAD_F32[ptr++] = a.y;
+            HAT_EDGES_QUAD_F32[ptr++] = b.x;
+            HAT_EDGES_QUAD_F32[ptr++] = b.y;
+            HAT_EDGES_QUAD_F32[ptr++] = QUAD_UV[q][0];
+            HAT_EDGES_QUAD_F32[ptr++] = QUAD_UV[q][1];
+          }
+        }
+      }
+
       return {
         HR3, IDENT, HAT_OUTLINE,
+        HAT_VERTS_F32, HAT_TRI_INDICES, HAT_EDGES_QUAD_F32,
         pt, hexPt, padd, psub, inv, mul, trot, ttrans,
-        rotAbout, transPt, matchTwo, intersect, computeConvexTextGeometry
+        rotAbout, transPt, matchTwo, intersect,
+        computeConvexTextGeometry, triangulateSimplePolygon
       };
     })();
 
@@ -1850,7 +1969,19 @@
         const anchorX = rawTiles[0].cx;
         const anchorY = rawTiles[0].cy;
 
-        for (let idx = 0; idx < rawTiles.length; ++idx) {
+        const LABEL_CODE = { T: 0, H: 1, H1: 2, F: 3, P: 4 };
+        const META_TYPE_CODE = { H0: 0, T0: 1, F0: 2, P0: 3 };
+
+        const nTiles = rawTiles.length;
+        const tileInstances = new Float32Array(nTiles * 8);
+        const tileMetaPrefix = new Int32Array((nTiles + 1) * 4);
+        const boundsPrefix = new Float32Array((nTiles + 1) * 4);
+        boundsPrefix[0] = Infinity;
+        boundsPrefix[1] = -Infinity;
+        boundsPrefix[2] = Infinity;
+        boundsPrefix[3] = -Infinity;
+
+        for (let idx = 0; idx < nTiles; ++idx) {
           const t = rawTiles[idx];
           t.id = idx;
           t.cx -= anchorX;
@@ -1872,12 +2003,42 @@
               if (idx > m.maxTileIndex) m.maxTileIndex = idx;
             }
           }
+
+          const instOff = idx * 8;
+          const m = t.matrix;
+          tileInstances[instOff] = m[0];
+          tileInstances[instOff + 1] = m[1];
+          tileInstances[instOff + 2] = m[2] - anchorX;
+          tileInstances[instOff + 3] = m[3];
+          tileInstances[instOff + 4] = m[4];
+          tileInstances[instOff + 5] = m[5] - anchorY;
+          tileInstances[instOff + 6] = LABEL_CODE[t.label] ?? 0;
+          const mCode = META_TYPE_CODE[t.metaType] ?? 0;
+          tileInstances[instOff + 7] = mCode;
+
+          const pPrev = idx * 4;
+          const pNext = (idx + 1) * 4;
+          tileMetaPrefix[pNext] = tileMetaPrefix[pPrev];
+          tileMetaPrefix[pNext + 1] = tileMetaPrefix[pPrev + 1];
+          tileMetaPrefix[pNext + 2] = tileMetaPrefix[pPrev + 2];
+          tileMetaPrefix[pNext + 3] = tileMetaPrefix[pPrev + 3];
+          tileMetaPrefix[pNext + mCode] += 1;
+
+          boundsPrefix[pNext] = Math.min(boundsPrefix[pPrev], t.minX);
+          boundsPrefix[pNext + 1] = Math.max(boundsPrefix[pPrev + 1], t.maxX);
+          boundsPrefix[pNext + 2] = Math.min(boundsPrefix[pPrev + 2], t.minY);
+          boundsPrefix[pNext + 3] = Math.max(boundsPrefix[pPrev + 3], t.maxY);
         }
 
         // Nota: edgeConstraints (|nx|, |ny|, distAlCentroide) es invariante ante traslación
+        const gridLevels = [];
         for (let lv = 0; lv <= MAX_GRID_LEVEL; ++lv) {
           const list = metasByLevel[lv];
-          for (let i = 0; i < list.length; ++i) {
+          const M = list.length;
+          let totalEdges = 0;
+          const order = new Array(M);
+
+          for (let i = 0; i < M; ++i) {
             const m = list[i];
             m.cx -= anchorX;
             m.cy -= anchorY;
@@ -1889,23 +2050,78 @@
               m.verts[j] -= anchorX;
               m.verts[j + 1] -= anchorY;
             }
+            totalEdges += m.verts.length >> 1;
+            order[i] = i;
           }
+
+          order.sort((a, b) => (list[a].maxTileIndex - list[b].maxTileIndex) || (a - b));
+          const sortedMaxTileIndex = new Int32Array(M);
+          const edgePrefixCounts = new Int32Array(M);
+          const segments = new Float32Array(totalEdges * 5);
+
+          let edgeCount = 0;
+          let segPtr = 0;
+          for (let k = 0; k < M; ++k) {
+            const m = list[order[k]];
+            sortedMaxTileIndex[k] = m.maxTileIndex;
+            const v = m.verts;
+            const nv = v.length >> 1;
+            const metaCode = lv === 0 ? (META_TYPE_CODE[m.type] ?? 0) : 0;
+
+            for (let e = 0; e < nv; ++e) {
+              const ne = (e + 1) % nv;
+              segments[segPtr++] = v[e * 2];
+              segments[segPtr++] = v[e * 2 + 1];
+              segments[segPtr++] = v[ne * 2];
+              segments[segPtr++] = v[ne * 2 + 1];
+              segments[segPtr++] = metaCode;
+              edgeCount += 1;
+            }
+            edgePrefixCounts[k] = edgeCount;
+          }
+
+          gridLevels.push({
+            sortedMaxTileIndex,
+            edgePrefixCounts,
+            segments
+          });
         }
 
         const data = {
           tiles: rawTiles,
           metasByLevel,
-          baseMetas: metasByLevel[0]
+          baseMetas: metasByLevel[0],
+          tileMetaPrefix,
+          boundsPrefix,
+          gpu: {
+            tileInstances,
+            gridLevels
+          }
         };
         levelDataCache.set(clamped, data);
         return data;
+      }
+
+      function countCompleteBefore(sortedMaxTileIndex, visibleCount) {
+        let lo = 0;
+        let hi = sortedMaxTileIndex.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          if (sortedMaxTileIndex[mid] < visibleCount) {
+            lo = mid + 1;
+          } else {
+            hi = mid;
+          }
+        }
+        return lo;
       }
 
       return {
         MAX_LEVEL,
         MAX_GRID_LEVEL,
         getLevelData,
-        getBaseMetaPreviews
+        getBaseMetaPreviews,
+        countCompleteBefore
       };
     })();
 
@@ -2145,6 +2361,7 @@
       constructor(canvas) {
         this.canvas = canvas;
         this.ctx = canvas.getContext('2d', { alpha: false });
+        this.isWebGL2 = false;
         this.width = 0;
         this.height = 0;
         this.dpr = 1;
@@ -2489,6 +2706,904 @@
     }
 
     // -------------------------------------------------------------------------
+    // 5b. Renderizador WebGL2 + Capa 2D superpuesta únicamente para textos
+    // -------------------------------------------------------------------------
+    class WebGLRenderer {
+      constructor(glCanvas, textCanvas, gl) {
+        this.canvas = glCanvas;
+        this.textCanvas = textCanvas;
+        this.gl = gl;
+        this.tctx = textCanvas.getContext('2d');
+        this.isWebGL2 = true;
+        this.width = 0;
+        this.height = 0;
+        this.dpr = 1;
+        this.labelFontFamily = '"Segoe UI", Inter, Arial, Helvetica, sans-serif';
+        this.levelGpuCache = new Map();
+        this.textWidthCache = new Map();
+        this.ruleGpuCache = { key: null, entries: [] };
+
+        this.tileColorsFlat = new Float32Array(15);
+        ['T', 'H', 'H1', 'F', 'P'].forEach((lbl, idx) => {
+          const [r, g, b] = WebGLRenderer.hexToRgb01(PALETTE.tileFill[lbl]);
+          this.tileColorsFlat[idx * 3] = r;
+          this.tileColorsFlat[idx * 3 + 1] = g;
+          this.tileColorsFlat[idx * 3 + 2] = b;
+        });
+
+        this.metaColorsFlat = new Float32Array(12);
+        ['H0', 'T0', 'F0', 'P0'].forEach((type, idx) => {
+          const [r, g, b] = WebGLRenderer.hexToRgb01(PALETTE.metaOutline[type]);
+          this.metaColorsFlat[idx * 3] = r;
+          this.metaColorsFlat[idx * 3 + 1] = g;
+          this.metaColorsFlat[idx * 3 + 2] = b;
+        });
+
+        this.gridColorsRgb = {};
+        for (let lv = 1; lv <= HatEngine.MAX_GRID_LEVEL; ++lv) {
+          this.gridColorsRgb[lv] = WebGLRenderer.hexToRgb01(PALETTE.gridLevelColor[lv]);
+        }
+
+        this.bgRgb = [11 / 255, 13 / 255, 18 / 255];
+        this.initGL();
+      }
+
+      static hexToRgb01(hex) {
+        const clean = hex.startsWith('#') ? hex.slice(1) : hex;
+        const n = parseInt(clean, 16);
+        return [
+          ((n >> 16) & 255) / 255,
+          ((n >> 8) & 255) / 255,
+          (n & 255) / 255
+        ];
+      }
+
+      compileShader(type, src) {
+        const gl = this.gl;
+        const sh = gl.createShader(type);
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+          const info = gl.getShaderInfoLog(sh);
+          gl.deleteShader(sh);
+          throw new Error(`WebGL2 shader compile error: ${info}`);
+        }
+        return sh;
+      }
+
+      createProgram(vsSrc, fsSrc, uniformNames) {
+        const gl = this.gl;
+        const vs = this.compileShader(gl.VERTEX_SHADER, vsSrc);
+        const fs = this.compileShader(gl.FRAGMENT_SHADER, fsSrc);
+        const prog = gl.createProgram();
+        gl.attachShader(prog, vs);
+        gl.attachShader(prog, fs);
+        gl.linkProgram(prog);
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          const info = gl.getProgramInfoLog(prog);
+          gl.deleteProgram(prog);
+          throw new Error(`WebGL2 program link error: ${info}`);
+        }
+        const uniforms = {};
+        for (const name of uniformNames) {
+          uniforms[name] = gl.getUniformLocation(prog, name);
+        }
+        return { prog, uniforms };
+      }
+
+      initGL() {
+        const gl = this.gl;
+        gl.enable(gl.BLEND);
+        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.disable(gl.CULL_FACE);
+        gl.disable(gl.DEPTH_TEST);
+        gl.clearColor(this.bgRgb[0], this.bgRgb[1], this.bgRgb[2], 1.0);
+
+        // Buffers estáticos compartidos de geometría Hat y quad de segmento
+        this.hatVertsVbo = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.hatVertsVbo);
+        gl.bufferData(gl.ARRAY_BUFFER, Geometry.HAT_VERTS_F32, gl.STATIC_DRAW);
+
+        this.hatTriEbo = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.hatTriEbo);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, Geometry.HAT_TRI_INDICES, gl.STATIC_DRAW);
+
+        this.hatEdgesQuadVbo = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.hatEdgesQuadVbo);
+        gl.bufferData(gl.ARRAY_BUFFER, Geometry.HAT_EDGES_QUAD_F32, gl.STATIC_DRAW);
+
+        this.unitQuadVbo = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.unitQuadVbo);
+        gl.bufferData(
+          gl.ARRAY_BUFFER,
+          new Float32Array([0, -1, 1, -1, 1, 1, 0, -1, 1, 1, 0, 1]),
+          gl.STATIC_DRAW
+        );
+        gl.bindBuffer(gl.ARRAY_BUFFER, null);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+
+        // 1) tileFillProg
+        this.tileFillProg = this.createProgram(
+          `#version 300 es
+          precision highp float;
+          layout(location = 0) in vec2 a_localPos;
+          layout(location = 1) in vec4 a_m0;
+          layout(location = 2) in vec4 a_m1;
+
+          uniform vec2 u_cam;
+          uniform float u_scale;
+          uniform vec2 u_halfView;
+          uniform int u_colorMode;
+          uniform float u_highlightMeta;
+          uniform vec3 u_tileColors[5];
+
+          out vec4 v_color;
+
+          vec3 pickTileColor(int idx) {
+            if (idx == 0) return u_tileColors[0];
+            if (idx == 1) return u_tileColors[1];
+            if (idx == 2) return u_tileColors[2];
+            if (idx == 3) return u_tileColors[3];
+            return u_tileColors[4];
+          }
+
+          void main() {
+            vec2 worldPos = vec2(
+              a_m0.x * a_localPos.x + a_m0.y * a_localPos.y + a_m0.z,
+              a_m0.w * a_localPos.x + a_m1.x * a_localPos.y + a_m1.y
+            );
+            vec2 ndc = ((worldPos - u_cam) * u_scale) / u_halfView;
+            gl_Position = vec4(ndc, 0.0, 1.0);
+
+            int lblIdx = int(clamp(a_m1.z + 0.5, 0.0, 4.0));
+            vec3 rgb = u_colorMode == 0 ? pickTileColor(lblIdx) : vec3(1.0);
+            float alpha = (u_highlightMeta >= 0.0 && abs(a_m1.w - u_highlightMeta) > 0.25) ? 0.22 : 1.0;
+            v_color = vec4(rgb, alpha);
+          }`,
+          `#version 300 es
+          precision highp float;
+          in vec4 v_color;
+          out vec4 outColor;
+          void main() {
+            outColor = v_color;
+          }`,
+          ['u_cam', 'u_scale', 'u_halfView', 'u_colorMode', 'u_highlightMeta', 'u_tileColors']
+        );
+
+        // 2) tileStrokeProg (cápsula AA en píxeles de pantalla)
+        this.tileStrokeProg = this.createProgram(
+          `#version 300 es
+          precision highp float;
+          layout(location = 0) in vec2 a_edgeA;
+          layout(location = 1) in vec2 a_edgeB;
+          layout(location = 2) in vec2 a_uv;
+          layout(location = 3) in vec4 a_m0;
+          layout(location = 4) in vec4 a_m1;
+
+          uniform vec2 u_cam;
+          uniform float u_scale;
+          uniform vec2 u_halfView;
+          uniform float u_dpr;
+          uniform float u_halfWidthPx;
+          uniform float u_highlightMeta;
+
+          out float v_along;
+          out float v_perp;
+          out float v_len;
+          out float v_alpha;
+
+          void main() {
+            vec2 wA = vec2(
+              a_m0.x * a_edgeA.x + a_m0.y * a_edgeA.y + a_m0.z,
+              a_m0.w * a_edgeA.x + a_m1.x * a_edgeA.y + a_m1.y
+            );
+            vec2 wB = vec2(
+              a_m0.x * a_edgeB.x + a_m0.y * a_edgeB.y + a_m0.z,
+              a_m0.w * a_edgeB.x + a_m1.x * a_edgeB.y + a_m1.y
+            );
+            vec2 pA = (wA - u_cam) * u_scale;
+            vec2 pB = (wB - u_cam) * u_scale;
+            vec2 d = pB - pA;
+            float len = length(d);
+            vec2 dir = len > 1e-5 ? (d / len) : vec2(1.0, 0.0);
+            vec2 nrm = vec2(-dir.y, dir.x);
+
+            float aa = 0.65 / max(u_dpr, 1.0);
+            float pad = u_halfWidthPx + aa;
+            float along = a_uv.x * (len + 2.0 * pad) - pad;
+            float perp = a_uv.y * pad;
+            vec2 posPx = pA + dir * along + nrm * perp;
+
+            gl_Position = vec4(posPx / u_halfView, 0.0, 1.0);
+            v_along = along;
+            v_perp = perp;
+            v_len = len;
+            v_alpha = (u_highlightMeta >= 0.0 && abs(a_m1.w - u_highlightMeta) > 0.25) ? 0.22 : 1.0;
+          }`,
+          `#version 300 es
+          precision highp float;
+          uniform float u_dpr;
+          uniform float u_halfWidthPx;
+          in float v_along;
+          in float v_perp;
+          in float v_len;
+          in float v_alpha;
+          out vec4 outColor;
+          void main() {
+            float clampedAlong = clamp(v_along, 0.0, v_len);
+            float dist = length(vec2(v_along - clampedAlong, v_perp));
+            float aa = 0.65 / max(u_dpr, 1.0);
+            float cov = 1.0 - smoothstep(u_halfWidthPx - aa, u_halfWidthPx + aa, dist);
+            if (cov <= 0.002) discard;
+            outColor = vec4(0.0, 0.0, 0.0, v_alpha * cov);
+          }`,
+          ['u_cam', 'u_scale', 'u_halfView', 'u_dpr', 'u_halfWidthPx', 'u_highlightMeta']
+        );
+
+        // 3) segLineProg (grillas 0..4 + contornos de reglas)
+        this.segLineProg = this.createProgram(
+          `#version 300 es
+          precision highp float;
+          layout(location = 0) in vec2 a_uv;
+          layout(location = 1) in vec4 a_seg;
+          layout(location = 2) in float a_metaType;
+
+          uniform vec2 u_cam;
+          uniform float u_scale;
+          uniform vec2 u_halfView;
+          uniform float u_dpr;
+          uniform float u_halfWidthPx;
+          uniform float u_highlightMeta;
+          uniform float u_baseAlpha;
+          uniform float u_dimAlpha;
+          uniform float u_useMetaColors;
+          uniform vec3 u_fixedColor;
+          uniform vec3 u_metaColors[4];
+
+          out float v_along;
+          out float v_perp;
+          out float v_len;
+          out vec4 v_color;
+
+          vec3 pickMetaColor(int idx) {
+            if (idx == 0) return u_metaColors[0];
+            if (idx == 1) return u_metaColors[1];
+            if (idx == 2) return u_metaColors[2];
+            return u_metaColors[3];
+          }
+
+          void main() {
+            vec2 pA = (a_seg.xy - u_cam) * u_scale;
+            vec2 pB = (a_seg.zw - u_cam) * u_scale;
+            vec2 d = pB - pA;
+            float len = length(d);
+            vec2 dir = len > 1e-5 ? (d / len) : vec2(1.0, 0.0);
+            vec2 nrm = vec2(-dir.y, dir.x);
+
+            float aa = 0.65 / max(u_dpr, 1.0);
+            float pad = u_halfWidthPx + aa;
+            float along = a_uv.x * (len + 2.0 * pad) - pad;
+            float perp = a_uv.y * pad;
+            vec2 posPx = pA + dir * along + nrm * perp;
+
+            gl_Position = vec4(posPx / u_halfView, 0.0, 1.0);
+            v_along = along;
+            v_perp = perp;
+            v_len = len;
+
+            int mIdx = int(clamp(a_metaType + 0.5, 0.0, 3.0));
+            vec3 rgb = u_useMetaColors > 0.5 ? pickMetaColor(mIdx) : u_fixedColor;
+            float alpha = (u_highlightMeta >= 0.0 && abs(a_metaType - u_highlightMeta) > 0.25)
+              ? u_dimAlpha
+              : u_baseAlpha;
+            v_color = vec4(rgb, alpha);
+          }`,
+          `#version 300 es
+          precision highp float;
+          uniform float u_dpr;
+          uniform float u_halfWidthPx;
+          in float v_along;
+          in float v_perp;
+          in float v_len;
+          in vec4 v_color;
+          out vec4 outColor;
+          void main() {
+            float clampedAlong = clamp(v_along, 0.0, v_len);
+            float dist = length(vec2(v_along - clampedAlong, v_perp));
+            float aa = 0.65 / max(u_dpr, 1.0);
+            float cov = 1.0 - smoothstep(u_halfWidthPx - aa, u_halfWidthPx + aa, dist);
+            if (cov <= 0.002) discard;
+            outColor = vec4(v_color.rgb, v_color.a * cov);
+          }`,
+          [
+            'u_cam', 'u_scale', 'u_halfView', 'u_dpr', 'u_halfWidthPx',
+            'u_highlightMeta', 'u_baseAlpha', 'u_dimAlpha',
+            'u_useMetaColors', 'u_fixedColor', 'u_metaColors'
+          ]
+        );
+
+        // 4) flatPolyProg (rellenos de reglas)
+        this.flatPolyProg = this.createProgram(
+          `#version 300 es
+          precision highp float;
+          layout(location = 0) in vec2 a_pos;
+          uniform vec2 u_cam;
+          uniform float u_scale;
+          uniform vec2 u_halfView;
+          void main() {
+            vec2 ndc = ((a_pos - u_cam) * u_scale) / u_halfView;
+            gl_Position = vec4(ndc, 0.0, 1.0);
+          }`,
+          `#version 300 es
+          precision highp float;
+          uniform vec4 u_color;
+          out vec4 outColor;
+          void main() {
+            outColor = u_color;
+          }`,
+          ['u_cam', 'u_scale', 'u_halfView', 'u_color']
+        );
+      }
+
+      resize() {
+        this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        this.width = window.innerWidth;
+        this.height = window.innerHeight;
+        const pxW = Math.round(this.width * this.dpr);
+        const pxH = Math.round(this.height * this.dpr);
+        this.canvas.width = pxW;
+        this.canvas.height = pxH;
+        this.textCanvas.width = pxW;
+        this.textCanvas.height = pxH;
+        this.gl.viewport(0, 0, pxW, pxH);
+      }
+
+      getLevelGpu(levelData) {
+        if (this.levelGpuCache.has(levelData)) {
+          return this.levelGpuCache.get(levelData);
+        }
+
+        const gl = this.gl;
+        const { tileInstances, gridLevels } = levelData.gpu;
+
+        const tileVbo = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, tileVbo);
+        gl.bufferData(gl.ARRAY_BUFFER, tileInstances, gl.STATIC_DRAW);
+
+        // VAO para relleno instanciado de teselas
+        const tileFillVao = gl.createVertexArray();
+        gl.bindVertexArray(tileFillVao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.hatVertsVbo);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.hatTriEbo);
+        gl.bindBuffer(gl.ARRAY_BUFFER, tileVbo);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0);
+        gl.vertexAttribDivisor(1, 1);
+        gl.enableVertexAttribArray(2);
+        gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16);
+        gl.vertexAttribDivisor(2, 1);
+        gl.bindVertexArray(null);
+
+        // VAO para bordes instanciados de teselas
+        const tileStrokeVao = gl.createVertexArray();
+        gl.bindVertexArray(tileStrokeVao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.hatEdgesQuadVbo);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 24, 0);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 8);
+        gl.enableVertexAttribArray(2);
+        gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 24, 16);
+        gl.bindBuffer(gl.ARRAY_BUFFER, tileVbo);
+        gl.enableVertexAttribArray(3);
+        gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 32, 0);
+        gl.vertexAttribDivisor(3, 1);
+        gl.enableVertexAttribArray(4);
+        gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 32, 16);
+        gl.vertexAttribDivisor(4, 1);
+        gl.bindVertexArray(null);
+
+        // VAOs de grillas 0..4
+        const gridGpu = [];
+        for (let lv = 0; lv <= HatEngine.MAX_GRID_LEVEL; ++lv) {
+          const g = gridLevels[lv];
+          const segVbo = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, segVbo);
+          gl.bufferData(gl.ARRAY_BUFFER, g.segments, gl.STATIC_DRAW);
+
+          const segVao = gl.createVertexArray();
+          gl.bindVertexArray(segVao);
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.unitQuadVbo);
+          gl.enableVertexAttribArray(0);
+          gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+          gl.bindBuffer(gl.ARRAY_BUFFER, segVbo);
+          gl.enableVertexAttribArray(1);
+          gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 20, 0);
+          gl.vertexAttribDivisor(1, 1);
+          gl.enableVertexAttribArray(2);
+          gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 20, 16);
+          gl.vertexAttribDivisor(2, 1);
+          gl.bindVertexArray(null);
+
+          gridGpu.push({
+            segVbo,
+            segVao,
+            sortedMaxTileIndex: g.sortedMaxTileIndex,
+            edgePrefixCounts: g.edgePrefixCounts
+          });
+        }
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, null);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+
+        const res = { tileVbo, tileFillVao, tileStrokeVao, gridGpu };
+        this.levelGpuCache.set(levelData, res);
+        return res;
+      }
+
+      clearRuleGpuCache() {
+        const gl = this.gl;
+        for (const item of this.ruleGpuCache.entries) {
+          if (item.polyVao) gl.deleteVertexArray(item.polyVao);
+          if (item.polyVbo) gl.deleteBuffer(item.polyVbo);
+          if (item.lineVao) gl.deleteVertexArray(item.lineVao);
+          if (item.lineVbo) gl.deleteBuffer(item.lineVbo);
+        }
+        this.ruleGpuCache.entries = [];
+        this.ruleGpuCache.key = null;
+      }
+
+      getRuleGpuEntries(evalData, evalKey) {
+        if (this.ruleGpuCache.key === evalKey) {
+          return this.ruleGpuCache.entries;
+        }
+        this.clearRuleGpuCache();
+        this.ruleGpuCache.key = evalKey;
+
+        const gl = this.gl;
+        const orderedEntries = evalData.orderedEntries;
+        const built = [];
+
+        for (let rIdx = 0; rIdx < orderedEntries.length; ++rIdx) {
+          const entry = orderedEntries[rIdx];
+          const rule = entry.rule;
+          if (!rule.enabled || entry.effectiveMetas.length === 0 || rule.fillOpacity <= 0) {
+            continue;
+          }
+
+          const metas = entry.effectiveMetas;
+          let totalTris = 0;
+          let totalEdges = 0;
+          for (let i = 0; i < metas.length; ++i) {
+            const nv = metas[i].verts.length >> 1;
+            if (nv >= 3) {
+              totalTris += nv - 2;
+              totalEdges += nv;
+            }
+          }
+          if (totalTris === 0) continue;
+
+          const triVerts = new Float32Array(totalTris * 6);
+          const edgeSegs = new Float32Array(totalEdges * 5);
+          let tPtr = 0;
+          let ePtr = 0;
+
+          for (let i = 0; i < metas.length; ++i) {
+            const v = metas[i].verts;
+            const nv = v.length >> 1;
+            if (nv < 3) continue;
+            const x0 = v[0];
+            const y0 = v[1];
+            for (let k = 1; k + 1 < nv; ++k) {
+              triVerts[tPtr++] = x0;
+              triVerts[tPtr++] = y0;
+              triVerts[tPtr++] = v[k * 2];
+              triVerts[tPtr++] = v[k * 2 + 1];
+              triVerts[tPtr++] = v[(k + 1) * 2];
+              triVerts[tPtr++] = v[(k + 1) * 2 + 1];
+            }
+            for (let e = 0; e < nv; ++e) {
+              const ne = (e + 1) % nv;
+              edgeSegs[ePtr++] = v[e * 2];
+              edgeSegs[ePtr++] = v[e * 2 + 1];
+              edgeSegs[ePtr++] = v[ne * 2];
+              edgeSegs[ePtr++] = v[ne * 2 + 1];
+              edgeSegs[ePtr++] = 0;
+            }
+          }
+
+          const polyVbo = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, polyVbo);
+          gl.bufferData(gl.ARRAY_BUFFER, triVerts, gl.STATIC_DRAW);
+
+          const polyVao = gl.createVertexArray();
+          gl.bindVertexArray(polyVao);
+          gl.enableVertexAttribArray(0);
+          gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+          gl.bindVertexArray(null);
+
+          const lineVbo = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
+          gl.bufferData(gl.ARRAY_BUFFER, edgeSegs, gl.STATIC_DRAW);
+
+          const lineVao = gl.createVertexArray();
+          gl.bindVertexArray(lineVao);
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.unitQuadVbo);
+          gl.enableVertexAttribArray(0);
+          gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+          gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
+          gl.enableVertexAttribArray(1);
+          gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 20, 0);
+          gl.vertexAttribDivisor(1, 1);
+          gl.enableVertexAttribArray(2);
+          gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 20, 16);
+          gl.vertexAttribDivisor(2, 1);
+          gl.bindVertexArray(null);
+
+          built.push({
+            rule,
+            fillRgb: WebGLRenderer.hexToRgb01(rule.fillColor),
+            polyVbo,
+            polyVao,
+            polyVertCount: totalTris * 3,
+            lineVbo,
+            lineVao,
+            edgeCount: totalEdges
+          });
+        }
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, null);
+        this.ruleGpuCache.entries = built;
+        return built;
+      }
+
+      render(levelData, visibleCount, camera, options) {
+        const gl = this.gl;
+        const w = this.width;
+        const h = this.height;
+        const {
+          colorMode,
+          gridVisible,
+          showMetaLabels,
+          highlightMeta,
+          selectionRules,
+          ruleEvaluation,
+          ruleEvalKey
+        } = options;
+
+        const count = Math.min(visibleCount, levelData.tiles.length);
+        const gpuRes = this.getLevelGpu(levelData);
+
+        const halfW = w * 0.5;
+        const halfH = h * 0.5;
+        const hlMap = { H0: 0, T0: 1, F0: 2, P0: 3 };
+        const hlCode = highlightMeta && hlMap[highlightMeta] !== undefined ? hlMap[highlightMeta] : -1.0;
+
+        gl.clear(gl.COLOR_BUFFER_BIT);
+
+        if (count > 0) {
+          // 1) Teselas rellenas en 1 draw call instanciada
+          const fp = this.tileFillProg;
+          gl.useProgram(fp.prog);
+          gl.uniform2f(fp.uniforms.u_cam, camera.x, camera.y);
+          gl.uniform1f(fp.uniforms.u_scale, camera.scale);
+          gl.uniform2f(fp.uniforms.u_halfView, halfW, halfH);
+          gl.uniform1i(fp.uniforms.u_colorMode, colorMode === 'meta' ? 0 : 1);
+          gl.uniform1f(fp.uniforms.u_highlightMeta, hlCode);
+          gl.uniform3fv(fp.uniforms.u_tileColors, this.tileColorsFlat);
+          gl.bindVertexArray(gpuRes.tileFillVao);
+          gl.drawElementsInstanced(
+            gl.TRIANGLES,
+            Geometry.HAT_TRI_INDICES.length,
+            gl.UNSIGNED_SHORT,
+            0,
+            count
+          );
+
+          // 2) Bordes de teselas en 1 draw call instanciada
+          if (camera.scale >= 1.2) {
+            const screenTileStrokePx = Math.max(0.35, Math.min(2.2, camera.scale * 0.055));
+            const sp = this.tileStrokeProg;
+            gl.useProgram(sp.prog);
+            gl.uniform2f(sp.uniforms.u_cam, camera.x, camera.y);
+            gl.uniform1f(sp.uniforms.u_scale, camera.scale);
+            gl.uniform2f(sp.uniforms.u_halfView, halfW, halfH);
+            gl.uniform1f(sp.uniforms.u_dpr, this.dpr);
+            gl.uniform1f(sp.uniforms.u_halfWidthPx, screenTileStrokePx * 0.5);
+            gl.uniform1f(sp.uniforms.u_highlightMeta, hlCode);
+            gl.bindVertexArray(gpuRes.tileStrokeVao);
+            gl.drawArraysInstanced(
+              gl.TRIANGLES,
+              0,
+              Geometry.HAT_OUTLINE.length * 6,
+              count
+            );
+          }
+        }
+
+        const baseGridPx = Math.max(1.5, Math.min(2.8, camera.scale * 0.08 + 1.1));
+        const growth = PALETTE.GRID_THICKNESS_GROWTH;
+        const slp = this.segLineProg;
+
+        // 3) Grilla Nivel 0 (H0, T0, F0, P0)
+        if (gridVisible[0] && count > 0) {
+          const g0 = gpuRes.gridGpu[0];
+          const complete0 = HatEngine.countCompleteBefore(g0.sortedMaxTileIndex, count);
+          const segCount0 = complete0 > 0 ? g0.edgePrefixCounts[complete0 - 1] : 0;
+          if (segCount0 > 0) {
+            gl.useProgram(slp.prog);
+            gl.uniform2f(slp.uniforms.u_cam, camera.x, camera.y);
+            gl.uniform1f(slp.uniforms.u_scale, camera.scale);
+            gl.uniform2f(slp.uniforms.u_halfView, halfW, halfH);
+            gl.uniform1f(slp.uniforms.u_dpr, this.dpr);
+            gl.uniform1f(slp.uniforms.u_highlightMeta, hlCode);
+            gl.uniform3fv(slp.uniforms.u_metaColors, this.metaColorsFlat);
+            gl.bindVertexArray(g0.segVao);
+
+            // Halo
+            gl.uniform1f(slp.uniforms.u_useMetaColors, 0.0);
+            gl.uniform3f(slp.uniforms.u_fixedColor, this.bgRgb[0], this.bgRgb[1], this.bgRgb[2]);
+            gl.uniform1f(slp.uniforms.u_baseAlpha, 0.8 * 0.92);
+            gl.uniform1f(slp.uniforms.u_dimAlpha, 0.8 * 0.16);
+            gl.uniform1f(slp.uniforms.u_halfWidthPx, baseGridPx);
+            gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, segCount0);
+
+            // Trazo por tipo base
+            gl.uniform1f(slp.uniforms.u_useMetaColors, 1.0);
+            gl.uniform1f(slp.uniforms.u_baseAlpha, 0.92);
+            gl.uniform1f(slp.uniforms.u_dimAlpha, 0.16);
+            gl.uniform1f(slp.uniforms.u_halfWidthPx, baseGridPx * 0.5);
+            gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, segCount0);
+          }
+        }
+
+        // 4) Grillas Niveles 1..4 (+15% grosor por nivel)
+        if (count > 0) {
+          let setupSegUniforms = false;
+          for (let lv = 1; lv <= HatEngine.MAX_GRID_LEVEL; ++lv) {
+            if (!gridVisible[lv]) continue;
+            const glv = gpuRes.gridGpu[lv];
+            const complete = HatEngine.countCompleteBefore(glv.sortedMaxTileIndex, count);
+            const segCount = complete > 0 ? glv.edgePrefixCounts[complete - 1] : 0;
+            if (segCount === 0) continue;
+
+            if (!setupSegUniforms) {
+              gl.useProgram(slp.prog);
+              gl.uniform2f(slp.uniforms.u_cam, camera.x, camera.y);
+              gl.uniform1f(slp.uniforms.u_scale, camera.scale);
+              gl.uniform2f(slp.uniforms.u_halfView, halfW, halfH);
+              gl.uniform1f(slp.uniforms.u_dpr, this.dpr);
+              gl.uniform1f(slp.uniforms.u_highlightMeta, -1.0);
+              gl.uniform1f(slp.uniforms.u_useMetaColors, 0.0);
+              setupSegUniforms = true;
+            }
+
+            const levelPx = baseGridPx * Math.pow(growth, lv);
+            const rgb = this.gridColorsRgb[lv];
+            gl.bindVertexArray(glv.segVao);
+
+            // Halo
+            gl.uniform3f(slp.uniforms.u_fixedColor, this.bgRgb[0], this.bgRgb[1], this.bgRgb[2]);
+            gl.uniform1f(slp.uniforms.u_baseAlpha, 0.78 * 0.96);
+            gl.uniform1f(slp.uniforms.u_dimAlpha, 0.78 * 0.96);
+            gl.uniform1f(slp.uniforms.u_halfWidthPx, (levelPx + 1.8) * 0.5);
+            gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, segCount);
+
+            // Línea de nivel
+            gl.uniform3f(slp.uniforms.u_fixedColor, rgb[0], rgb[1], rgb[2]);
+            gl.uniform1f(slp.uniforms.u_baseAlpha, 0.96);
+            gl.uniform1f(slp.uniforms.u_dimAlpha, 0.96);
+            gl.uniform1f(slp.uniforms.u_halfWidthPx, levelPx * 0.5);
+            gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, segCount);
+          }
+        }
+
+        // 5) Reglas de selección (relleno + contorno por orden de capa)
+        const evalData = ruleEvaluation || RuleEngine.evaluateAll(selectionRules, levelData, count);
+        const evalCacheKey = ruleEvalKey || `anon:${count}:${evalData.orderedEntries.length}`;
+        const ruleGpuList = this.getRuleGpuEntries(evalData, evalCacheKey);
+        const fpp = this.flatPolyProg;
+
+        for (let i = 0; i < ruleGpuList.length; ++i) {
+          const rg = ruleGpuList[i];
+          const rule = rg.rule;
+
+          gl.useProgram(fpp.prog);
+          gl.uniform2f(fpp.uniforms.u_cam, camera.x, camera.y);
+          gl.uniform1f(fpp.uniforms.u_scale, camera.scale);
+          gl.uniform2f(fpp.uniforms.u_halfView, halfW, halfH);
+          gl.uniform4f(fpp.uniforms.u_color, rg.fillRgb[0], rg.fillRgb[1], rg.fillRgb[2], rule.fillOpacity);
+          gl.bindVertexArray(rg.polyVao);
+          gl.drawArrays(gl.TRIANGLES, 0, rg.polyVertCount);
+
+          const lv = rule.targetLevel;
+          const hasLevelGrid = gridVisible[lv] && lv >= 1;
+          const borderPx = hasLevelGrid ? baseGridPx * Math.pow(growth, lv) : 2.0;
+          const borderAlpha = hasLevelGrid ? 0.96 : Math.min(1, rule.fillOpacity + 0.25);
+          const borderRgb = hasLevelGrid ? this.gridColorsRgb[lv] : rg.fillRgb;
+
+          gl.useProgram(slp.prog);
+          gl.uniform2f(slp.uniforms.u_cam, camera.x, camera.y);
+          gl.uniform1f(slp.uniforms.u_scale, camera.scale);
+          gl.uniform2f(slp.uniforms.u_halfView, halfW, halfH);
+          gl.uniform1f(slp.uniforms.u_dpr, this.dpr);
+          gl.uniform1f(slp.uniforms.u_highlightMeta, -1.0);
+          gl.uniform1f(slp.uniforms.u_useMetaColors, 0.0);
+          gl.uniform3f(slp.uniforms.u_fixedColor, borderRgb[0], borderRgb[1], borderRgb[2]);
+          gl.uniform1f(slp.uniforms.u_baseAlpha, borderAlpha);
+          gl.uniform1f(slp.uniforms.u_dimAlpha, borderAlpha);
+          gl.uniform1f(slp.uniforms.u_halfWidthPx, borderPx * 0.5);
+          gl.bindVertexArray(rg.lineVao);
+          gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, rg.edgeCount);
+        }
+
+        gl.bindVertexArray(null);
+
+        // 6) Capa 2D superpuesta únicamente para textos
+        this.renderTextOverlay(levelData, count, camera, evalData, showMetaLabels, highlightMeta);
+      }
+
+      renderTextOverlay(levelData, count, camera, evalData, showMetaLabels, highlightMeta) {
+        const tctx = this.tctx;
+        const w = this.width;
+        const h = this.height;
+        tctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        tctx.clearRect(0, 0, w, h);
+
+        const halfWorldW = (w * 0.5) / camera.scale;
+        const halfWorldH = (h * 0.5) / camera.scale;
+        const viewMinX = camera.x - halfWorldW;
+        const viewMaxX = camera.x + halfWorldW;
+        const viewMinY = camera.y - halfWorldH;
+        const viewMaxY = camera.y + halfWorldH;
+
+        const orderedEntries = evalData.orderedEntries;
+        const REF_SIZE = 100;
+        const UNIT_HEIGHT = 0.84;
+        let lastFontStr = '';
+
+        // 1) Textos de reglas de selección en orden estricto de capas
+        let textSetupDone = false;
+        for (let rIdx = 0; rIdx < orderedEntries.length; ++rIdx) {
+          const entry = orderedEntries[rIdx];
+          const rule = entry.rule;
+          if (!rule.enabled || !rule.labelText || entry.effectiveMetas.length === 0) continue;
+
+          if (!textSetupDone) {
+            tctx.save();
+            tctx.textAlign = 'center';
+            tctx.textBaseline = 'middle';
+            tctx.lineJoin = 'round';
+            tctx.strokeStyle = 'rgba(11, 13, 18, 0.72)';
+            textSetupDone = true;
+          }
+
+          const text = rule.labelText;
+          let unitW = this.textWidthCache.get(text);
+          if (unitW === undefined) {
+            const refFont = `700 ${REF_SIZE}px ${this.labelFontFamily}`;
+            tctx.font = refFont;
+            lastFontStr = refFont;
+            unitW = Math.max(tctx.measureText(text).width / REF_SIZE, 0.35);
+            this.textWidthCache.set(text, unitW);
+          }
+
+          tctx.fillStyle = rule.textColor;
+          const matches = entry.effectiveMetas;
+
+          for (let i = 0; i < matches.length; ++i) {
+            const m = matches[i];
+            if (
+              m.maxX < viewMinX || m.minX > viewMaxX ||
+              m.maxY < viewMinY || m.minY > viewMaxY
+            ) {
+              continue;
+            }
+            if ((m.maxX - m.minX) * camera.scale < 4.5 && (m.maxY - m.minY) * camera.scale < 4.5) {
+              continue;
+            }
+
+            const maxWorldFont = RuleEngine.computeMaxWorldFontSize(m, unitW, UNIT_HEIGHT, 0.86);
+            const rawFontPx = maxWorldFont * camera.scale;
+            if (rawFontPx < 4.5) continue;
+
+            const quantizedPx = Math.round(rawFontPx * 2) * 0.5;
+            const fontStr = `700 ${quantizedPx.toFixed(1)}px ${this.labelFontFamily}`;
+            if (fontStr !== lastFontStr) {
+              tctx.font = fontStr;
+              lastFontStr = fontStr;
+            }
+
+            const sx = w * 0.5 + (m.cx - camera.x) * camera.scale;
+            const sy = h * 0.5 - (m.cy - camera.y) * camera.scale;
+            tctx.lineWidth = Math.max(1.2, Math.min(4.5, quantizedPx * 0.14));
+            tctx.strokeText(text, sx, sy + quantizedPx * 0.04);
+            tctx.fillText(text, sx, sy + quantizedPx * 0.04);
+          }
+        }
+        if (textSetupDone) {
+          tctx.restore();
+        }
+
+        // 2) Etiquetas base H0, T0, F0, P0
+        if (showMetaLabels && camera.scale >= 12 && count > 0) {
+          const baseMetas = levelData.baseMetas;
+          const fontSize = Math.max(10, Math.min(14, Math.round(camera.scale * 0.34)));
+          const labelPretty = { H0: 'H₀', T0: 'T₀', F0: 'F₀', P0: 'P₀' };
+
+          tctx.save();
+          tctx.font = `700 ${fontSize}px ${this.labelFontFamily}`;
+          tctx.textAlign = 'center';
+          tctx.textBaseline = 'middle';
+
+          const padX = 5;
+          const boxH = fontSize + 5;
+          const boxWidths = {
+            H0: tctx.measureText('H₀').width + padX * 2,
+            T0: tctx.measureText('T₀').width + padX * 2,
+            F0: tctx.measureText('F₀').width + padX * 2,
+            P0: tctx.measureText('P₀').width + padX * 2
+          };
+          tctx.lineWidth = 1;
+
+          for (let i = 0; i < baseMetas.length; ++i) {
+            const m = baseMetas[i];
+            if (m.maxTileIndex >= count) continue;
+            if (highlightMeta && m.type !== highlightMeta) continue;
+            if (
+              m.maxX < viewMinX || m.minX > viewMaxX ||
+              m.maxY < viewMinY || m.minY > viewMaxY
+            ) {
+              continue;
+            }
+
+            const sx = w * 0.5 + (m.cx - camera.x) * camera.scale;
+            const sy = h * 0.5 - (m.cy - camera.y) * camera.scale;
+            const boxW = boxWidths[m.type];
+
+            tctx.fillStyle = 'rgba(11, 13, 18, 0.82)';
+            tctx.strokeStyle = PALETTE.metaOutline[m.type];
+            tctx.beginPath();
+            if (typeof tctx.roundRect === 'function') {
+              tctx.roundRect(sx - boxW * 0.5, sy - boxH * 0.5, boxW, boxH, 5);
+            } else {
+              tctx.rect(sx - boxW * 0.5, sy - boxH * 0.5, boxW, boxH);
+            }
+            tctx.fill();
+            tctx.stroke();
+
+            tctx.fillStyle = '#ffffff';
+            tctx.fillText(labelPretty[m.type], sx, sy + 0.5);
+          }
+
+          tctx.restore();
+        }
+      }
+    }
+
+    function createRenderer(glCanvas, textCanvas) {
+      try {
+        const gl = glCanvas.getContext('webgl2', {
+          alpha: false,
+          antialias: true,
+          depth: false,
+          stencil: false,
+          powerPreference: 'high-performance'
+        });
+        if (gl) {
+          return new WebGLRenderer(glCanvas, textCanvas, gl);
+        }
+      } catch (err) {
+        console.warn('WebGL2 no disponible, usando Canvas 2D:', err);
+      }
+      return new CanvasRenderer(glCanvas);
+    }
+
+    // -------------------------------------------------------------------------
     // 6. Renderizador de miniaturas reales para el panel de Referencias
     // -------------------------------------------------------------------------
     function renderMetaPreviews() {
@@ -2560,7 +3675,8 @@
     // -------------------------------------------------------------------------
     (() => {
       const canvas = document.getElementById('viewport');
-      const renderer = new CanvasRenderer(canvas);
+      const textOverlay = document.getElementById('textOverlay');
+      const renderer = createRenderer(canvas, textOverlay);
       const camera = new ViewportCamera();
 
       const ui = {
@@ -2598,6 +3714,7 @@
         btnFit: document.getElementById('btnFit'),
         chkAutoFit: document.getElementById('chkAutoFit'),
         zoomReadout: document.getElementById('zoomReadout'),
+        engineReadout: document.getElementById('engineReadout'),
         // Pestañas panel derecho
         tabBtnRules: document.getElementById('tabBtnRules'),
         tabBtnLegend: document.getElementById('tabBtnLegend'),
@@ -2809,25 +3926,64 @@
         hoveredMeta: null,
         activeRightTab: 'rules', // 'rules' | 'legend'
         selectionRules: [],
+        rulesRevision: 0,
+        ruleEvalKey: null,
+        lastRulesDomKey: null,
         ruleEvaluation: null,
         editingRuleId: null,
         needsRender: true
       };
 
+      const metrics = {
+        evalCount: 0,
+        syncUICount: 0,
+        renderCount: 0,
+        lastFrameMs: 0,
+        backend: renderer.isWebGL2 ? 'webgl2' : 'canvas2d',
+        geometry: Geometry,
+        hatEngine: HatEngine,
+        getState: () => state
+      };
+      window.__hatMetrics = metrics;
+
+      if (ui.engineReadout) {
+        ui.engineReadout.textContent = renderer.isWebGL2 ? 'WebGL2' : 'Canvas 2D';
+      }
+
+      function bumpRulesRevision() {
+        state.rulesRevision += 1;
+      }
+
       function recomputeRuleEvaluation() {
         if (!state.levelData) return;
+        const key = `${state.level}:${state.visibleCount}:${state.rulesRevision}`;
+        if (state.ruleEvaluation && state.ruleEvalKey === key) return;
         state.ruleEvaluation = RuleEngine.evaluateAll(
           state.selectionRules,
           state.levelData,
           state.visibleCount
         );
+        state.ruleEvalKey = key;
+        metrics.evalCount += 1;
       }
 
       function getActiveHighlight() {
         return state.hoveredMeta || state.selectedMeta;
       }
 
-      function computeVisibleBounds(tiles, count) {
+      function computeVisibleBounds(levelDataOrTiles, count) {
+        if (levelDataOrTiles && levelDataOrTiles.boundsPrefix) {
+          const bp = levelDataOrTiles.boundsPrefix;
+          const n = Math.max(1, Math.min(count, levelDataOrTiles.tiles.length));
+          const off = n * 4;
+          return {
+            minX: bp[off],
+            maxX: bp[off + 1],
+            minY: bp[off + 2],
+            maxY: bp[off + 3]
+          };
+        }
+        const tiles = levelDataOrTiles;
         let minX = Infinity;
         let maxX = -Infinity;
         let minY = Infinity;
@@ -2928,6 +4084,7 @@
         if (state.editingRuleId === rule.id) {
           ui.ruleLayer.value = String(rule.layer);
         }
+        bumpRulesRevision();
         persistRules();
         renderRulesList();
         requestRender();
@@ -2935,6 +4092,10 @@
 
       function renderRulesList() {
         recomputeRuleEvaluation();
+        const domKey = `${state.level}:${state.visibleCount}:${state.rulesRevision}:${state.editingRuleId}`;
+        if (state.lastRulesDomKey === domKey) return;
+        state.lastRulesDomKey = domKey;
+
         const container = ui.rulesList;
         ui.rulesBadgeCount.textContent = String(state.selectionRules.length);
         ui.btnExportRules.disabled = state.selectionRules.length === 0;
@@ -2980,6 +4141,7 @@
               }
             );
             ui.ruleLayer.value = String(getSuggestedNextLayer());
+            bumpRulesRevision();
             persistRules();
             if (state.level < 4) {
               setLevel(4, true);
@@ -3027,6 +4189,7 @@
           chk.checked = rule.enabled;
           chk.addEventListener('change', () => {
             rule.enabled = chk.checked;
+            bumpRulesRevision();
             persistRules();
             renderRulesList();
             requestRender();
@@ -3124,6 +4287,7 @@
             } else {
               ui.ruleLayer.value = String(getSuggestedNextLayer());
             }
+            bumpRulesRevision();
             persistRules();
             renderRulesList();
             requestRender();
@@ -3142,22 +4306,22 @@
       }
 
       function updateMetaAndGridCounts() {
-        const counts = { H0: 0, T0: 0, F0: 0, P0: 0 };
-        const tiles = state.levelData.tiles;
-        const n = Math.min(state.visibleCount, tiles.length);
-        for (let i = 0; i < n; ++i) {
-          counts[tiles[i].metaType] += 1;
-        }
+        const n = Math.min(state.visibleCount, state.levelData.tiles.length);
+        const prefix = state.levelData.tileMetaPrefix;
+        const pOff = n * 4;
+        const counts = {
+          H0: prefix[pOff],
+          T0: prefix[pOff + 1],
+          F0: prefix[pOff + 2],
+          P0: prefix[pOff + 3]
+        };
         for (const key of ['H0', 'T0', 'F0', 'P0']) {
           ui.metaCounts[key].textContent = `${counts[key].toLocaleString('es-AR')} tes.`;
         }
 
+        const gridLevels = state.levelData.gpu.gridLevels;
         for (let lv = 0; lv <= HatEngine.MAX_GRID_LEVEL; ++lv) {
-          const list = state.levelData.metasByLevel[lv];
-          let completeVisible = 0;
-          for (let i = 0; i < list.length; ++i) {
-            if (list[i].maxTileIndex < n) completeVisible += 1;
-          }
+          const completeVisible = HatEngine.countCompleteBefore(gridLevels[lv].sortedMaxTileIndex, n);
           ui.gridCounts[lv].textContent = completeVisible > 0
             ? completeVisible.toLocaleString('es-AR')
             : '—';
@@ -3174,7 +4338,13 @@
         ui.tabPanelLegend.classList.toggle('hidden', isRules);
       }
 
+      function syncZoomUI() {
+        const zoomPct = Math.round((camera.scale / 34) * 100);
+        ui.zoomReadout.textContent = `${zoomPct}%`;
+      }
+
       function syncUI() {
+        metrics.syncUICount += 1;
         const maxCount = state.levelData.tiles.length;
         ui.slider.max = String(maxCount);
         ui.slider.value = String(state.visibleCount);
@@ -3205,15 +4375,13 @@
         syncRightTabs();
         updateMetaAndGridCounts();
         renderRulesList();
-
-        const zoomPct = Math.round((camera.scale / 34) * 100);
-        ui.zoomReadout.textContent = `${zoomPct}%`;
+        syncZoomUI();
       }
 
       function fitCurrentView() {
-        const bounds = computeVisibleBounds(state.levelData.tiles, state.visibleCount);
+        const bounds = computeVisibleBounds(state.levelData, state.visibleCount);
         camera.fitBounds(bounds, renderer.width, renderer.height);
-        syncUI();
+        syncZoomUI();
         requestRender();
       }
 
@@ -3229,11 +4397,11 @@
         }
 
         if (state.autoFit) {
-          fitCurrentView();
-        } else {
-          syncUI();
-          requestRender();
+          const bounds = computeVisibleBounds(state.levelData, state.visibleCount);
+          camera.fitBounds(bounds, renderer.width, renderer.height);
         }
+        syncUI();
+        requestRender();
       }
 
       function setVisibleCount(newCount) {
@@ -3247,11 +4415,11 @@
         state.visibleCount = Math.min(target, state.levelData.tiles.length);
 
         if (state.autoFit) {
-          fitCurrentView();
-        } else {
-          syncUI();
-          requestRender();
+          const bounds = computeVisibleBounds(state.levelData, state.visibleCount);
+          camera.fitBounds(bounds, renderer.width, renderer.height);
         }
+        syncUI();
+        requestRender();
       }
 
       function requestRender() {
@@ -3263,14 +4431,19 @@
 
       function frame() {
         state.needsRender = false;
+        const t0 = performance.now();
+        recomputeRuleEvaluation();
         renderer.render(state.levelData, state.visibleCount, camera, {
           colorMode: state.colorMode,
           gridVisible: state.gridVisible,
           showMetaLabels: state.showMetaLabels,
           highlightMeta: getActiveHighlight(),
           selectionRules: state.selectionRules,
-          ruleEvaluation: state.ruleEvaluation
+          ruleEvaluation: state.ruleEvaluation,
+          ruleEvalKey: state.ruleEvalKey
         });
+        metrics.lastFrameMs = performance.now() - t0;
+        metrics.renderCount += 1;
       }
 
       // Eventos de pestañas
@@ -3349,6 +4522,7 @@
           ui.ruleLayer.value = String(getSuggestedNextLayer());
         }
 
+        bumpRulesRevision();
         persistRules();
         renderRulesList();
         requestRender();
@@ -3391,6 +4565,7 @@
             state.selectionRules = clean;
             syncRuleCountersFromList();
             resetRuleFormToNew();
+            bumpRulesRevision();
             persistRules(`Importadas (${clean.length})`);
             renderRulesList();
             requestRender();
@@ -3407,6 +4582,7 @@
         state.selectionRules = [];
         syncRuleCountersFromList();
         resetRuleFormToNew();
+        bumpRulesRevision();
         persistRules('Reglas borradas');
         renderRulesList();
         requestRender();
@@ -3431,26 +4607,32 @@
 
       ui.btnGridsAll.addEventListener('click', () => {
         state.gridVisible = [true, true, true, true, true];
-        syncUI();
+        for (let lv = 0; lv <= HatEngine.MAX_GRID_LEVEL; ++lv) {
+          ui.chkGrids[lv].checked = true;
+        }
         requestRender();
       });
 
       ui.btnGridsNone.addEventListener('click', () => {
         state.gridVisible = [false, false, false, false, false];
-        syncUI();
+        for (let lv = 0; lv <= HatEngine.MAX_GRID_LEVEL; ++lv) {
+          ui.chkGrids[lv].checked = false;
+        }
         requestRender();
       });
 
       // Eventos de UI — Apariencia y etiquetas
       ui.btnModeMeta.addEventListener('click', () => {
         state.colorMode = 'meta';
-        syncUI();
+        ui.btnModeMeta.classList.add('active');
+        ui.btnModeWhite.classList.remove('active');
         requestRender();
       });
 
       ui.btnModeWhite.addEventListener('click', () => {
         state.colorMode = 'white';
-        syncUI();
+        ui.btnModeMeta.classList.remove('active');
+        ui.btnModeWhite.classList.add('active');
         requestRender();
       });
 
@@ -3472,7 +4654,9 @@
         });
         card.addEventListener('click', () => {
           state.selectedMeta = state.selectedMeta === metaType ? null : metaType;
-          syncUI();
+          ui.metaCards.forEach((c) => {
+            c.classList.toggle('selected', c.dataset.meta === state.selectedMeta);
+          });
           requestRender();
         });
       });
@@ -3480,15 +4664,17 @@
       // Eventos de UI — Cámara
       ui.btnZoomIn.addEventListener('click', () => {
         state.autoFit = false;
+        ui.chkAutoFit.checked = false;
         camera.zoomAtScreenPoint(1.28, renderer.width * 0.5, renderer.height * 0.5, renderer.width, renderer.height);
-        syncUI();
+        syncZoomUI();
         requestRender();
       });
 
       ui.btnZoomOut.addEventListener('click', () => {
         state.autoFit = false;
+        ui.chkAutoFit.checked = false;
         camera.zoomAtScreenPoint(1 / 1.28, renderer.width * 0.5, renderer.height * 0.5, renderer.width, renderer.height);
-        syncUI();
+        syncZoomUI();
         requestRender();
       });
 
@@ -3548,7 +4734,7 @@
         }
         const factor = Math.exp(-e.deltaY * 0.0014);
         camera.zoomAtScreenPoint(factor, e.clientX, e.clientY, renderer.width, renderer.height);
-        syncUI();
+        syncZoomUI();
         requestRender();
       }, { passive: false });
 
@@ -3565,7 +4751,7 @@
           fitCurrentView();
         } else if (e.key === 'Escape' && state.selectedMeta) {
           state.selectedMeta = null;
-          syncUI();
+          ui.metaCards.forEach((c) => c.classList.remove('selected'));
           requestRender();
         }
       });
@@ -3605,7 +4791,12 @@
       renderMetaPreviews();
       state.levelData = HatEngine.getLevelData(state.level);
       state.visibleCount = state.levelData.tiles.length;
-      fitCurrentView();
+      camera.fitBounds(
+        computeVisibleBounds(state.levelData, state.visibleCount),
+        renderer.width,
+        renderer.height
+      );
+      syncUI();
       frame();
     })();
   </script>

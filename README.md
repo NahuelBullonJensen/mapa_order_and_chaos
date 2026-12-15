@@ -1,6 +1,6 @@
 # The Hat — Visualizador Interactivo de Teselado Aperiódico
 
-Aplicación web interactiva autocontenida en **un solo archivo HTML** ([index.html](index.html)) desarrollada con **HTML5 Canvas 2D** y **JavaScript puro**, diseñada para explorar el teselado aperiódico de la monotesela **The Hat** (*"An aperiodic monotile"*, Smith, Myers, Kaplan y Goodman-Strauss, 2023).
+Aplicación web interactiva autocontenida en **un solo archivo HTML** ([index.html](index.html)) desarrollada con **WebGL2** (+ capa 2D superpuesta para textos) y **JavaScript puro**, diseñada para explorar el teselado aperiódico de la monotesela **The Hat** (*"An aperiodic monotile"*, Smith, Myers, Kaplan y Goodman-Strauss, 2023).
 
 El proyecto se construye de manera iterativa, documentando cada cambio en este documento y en [CHANGELOG.md](CHANGELOG.md).
 
@@ -88,10 +88,10 @@ Aunque toda la aplicación reside en un único archivo HTML sin dependencias ext
 3. **`ViewportCamera`**:
    - Conversión bidireccional entre coordenadas de mundo y pantalla (con eje $Y$ matemático hacia arriba).
    - *Pan*, *zoom* centrado en el puntero y cálculo de encuadre automático (`fitBounds`) respetando el margen del panel lateral.
-4. **`CanvasRenderer`**:
-   - Renderizado en HTML5 Canvas 2D con soporte HiDPI (`devicePixelRatio`).
-   - *Frustum culling* por *bounding box* para mantener fluidez incluso con miles de teselas.
-   - Estilo base de la Iteración 1: relleno blanco (`#ffffff`) con bordes negros (`#000000`) de grosor adaptativo al zoom sobre fondo oscuro (`#0b0d12`).
+4. **`WebGLRenderer` + `#textOverlay` (con respaldo `CanvasRenderer`)**:
+   - Renderizado en GPU mediante **WebGL2** con soporte HiDPI (`devicePixelRatio`).
+   - Triangulación exacta por *ear clipping* de *The Hat* (`11` triángulos) y dibujado instanciado de teselas, bordes con antialiasing por cápsula SDF, grillas `0..4` y rellenos/contornos de reglas usando buffers `Float32Array` cacheados por nivel y cámara uniforme en GPU.
+   - Capa `<canvas id="textOverlay">` 2D transparente superpuesta exclusivamente para los textos centrados autoajustables y etiquetas `H₀..P₀` visibles.
 5. **Controlador de Estado e Interfaz**:
    - Panel flotante oscuro y minimalista con slider y botones de incremento (`-10`, `-1`, `+1`, `+10`), expansión/reducción de niveles de sustitución (con auto-expansión al superar el máximo del nivel actual), controles de zoom, encuadre y opción de auto-encuadre al crecer.
 
@@ -108,6 +108,7 @@ El detalle paso a paso de cada iteración se mantiene en [CHANGELOG.md](CHANGELO
 - **Iteración 5**: Sistema de capas (`1..99`) para las reglas de selección con orden estricto de pintado por capa (color + contorno + texto de menor a mayor capa), botones rápidos `▲` / `▼`, indicador visual de capa (`C1`, `C2`...) y ordenamiento de la lista de arriba hacia abajo (arriba = se dibuja última).
 - **Iteración 6**: Persistencia automática de reglas en `localStorage` con validación/sanitización defensiva al recargar la página, auto-ajuste de generación inicial para mostrar las reglas restauradas, indicador de estado de guardado y respaldo portable mediante **Exportar / Importar JSON** y **Limpiar**.
 - **Iteración 7**: Conteo y renderizado efectivos con prioridad de capas (`RuleEngine.evaluateAll`): resolución exacta tesela por tesela para descontar automáticamente de las reglas inferiores cualquier metatesela cubierta por una regla activa de capa superior, evitando conteos duplicados y textos/colores superpuestos.
+- **Escalón 1**: Migración del renderizado geométrico a **WebGL2** instanciado (`WebGLRenderer`) + `<canvas id="textOverlay">` exclusivo para textos, triangulación exacta de *The Hat*, buffers prefijo $O(1)/O(\log M)$, memoización de `RuleEngine.evaluateAll` y desacople total de `syncUI()` durante el zoom.
 
 ---
 

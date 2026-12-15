@@ -4,6 +4,26 @@ Este archivo documenta cada paso y funcionalidad agregada en la evolución del v
 
 ---
 
+## Escalón 1 — Optimización de UI/Eventos y Renderizado en WebGL2
+
+### Objetivo
+Eliminar los cuellos de botella de CPU/DOM en cada interacción de *pan*/*zoom* y migrar el dibujado de polígonos y líneas a la GPU mediante **WebGL2**, manteniendo un overlay 2D exclusivo para los textos.
+
+### Qué se agregó
+1. **Renderizado en GPU con WebGL2 (`WebGLRenderer`) + Overlay 2D de textos (`#textOverlay`)**:
+   - Triangulación exacta por *ear clipping* (`Geometry.triangulateSimplePolygon`) del contorno cóncavo de 13 vértices de *The Hat* (`11` triángulos, `33` índices).
+   - Buffers instanciados en `Float32Array` cacheados una sola vez por nivel (`tileInstances` con matrices afines 2×3 y `gridLevels[0..4]` ordenados por `maxTileIndex`), permitiendo dibujar hasta **54.289 teselas** en una sola llamada `drawElementsInstanced` + bordes suavizados por cápsula SDF en `drawArraysInstanced`.
+   - Grillas jerárquicas (`0..4`) con halo y progresión de grosor `+15%`, resaltado de referencias y rellenos/contornos de reglas de selección en orden estricto de capa renderizados íntegramente en GPU mediante matriz uniforme de cámara.
+   - `<canvas id="textOverlay">` superpuesto con `pointer-events: none` dedicado exclusivamente a textos visibles (`ORDEN`, `CAOS`, etiquetas `H₀..P₀`), con caché de `measureText` y cuantización de fuente.
+   - Respaldo automático a `CanvasRenderer` 2D si WebGL2 no está disponible.
+2. **Desacople de eventos UI y prefijos $O(1)$ / $O(\log M)$**:
+   - El zoom por rueda (`wheel`), botones `Zoom +/-` y `Encuadrar` actualizan únicamente `syncZoomUI()` sin invocar `syncUI()`, evitando recalcular conteos, re-evaluar reglas o reconstruir el DOM de reglas.
+   - Memoización de `RuleEngine.evaluateAll` por `(level, visibleCount, rulesRevision)` y caché de reconstrucción del DOM en `renderRulesList()`.
+   - Conteos de metateselas base (`tileMetaPrefix`) y *bounding boxes* visibles (`boundsPrefix`) en $O(1)$, y conteo de grillas completas (`countCompleteBefore`) por búsqueda binaria en $O(\log M)$.
+   - Verificado en Chrome Headless (`WebGL2` activo, `0` errores WebGL/consola, `0` recálculos de reglas ni `syncUI` durante 20 eventos `wheel` en Nivel 5, `0.2 ms` promedio / `0.3 ms` máximo de envío JS por frame en Nivel 5).
+
+---
+
 ## Iteración 7 — Conteo preciso y renderizado efectivo por prioridad de capas
 
 ### Objetivo
