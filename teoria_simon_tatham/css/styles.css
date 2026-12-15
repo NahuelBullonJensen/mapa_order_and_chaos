@@ -1096,3 +1096,25 @@ body {
   color: var(--text-primary);
   font-family: var(--font-mono);
 }
+
+
+/* Cap. 11-14: Sliders de pentagrid, tarjetas de sistemas Hat y áreas negativas */
+.pentagrid-slider {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.system-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(56, 189, 248, 0.06);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+}
+
+.neg-badge {
+  color: #fca5a5 !important;
+}

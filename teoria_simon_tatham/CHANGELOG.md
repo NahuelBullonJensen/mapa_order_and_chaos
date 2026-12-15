@@ -52,3 +52,10 @@ Este documento registra el desarrollo por fases de la aplicación interactiva ba
 - Corregido `transducer-view.js` usando exclusivamente la API real de `common/canvas-renderer.js` (`onRender`, `onClickWorld`, `drawHat`, `fitWorldRect(bounds, 0.88)`).
 - Desdoblado el contenido de `aperiodic-transducers/` en 4 capítulos completos (Cap. 7–10) junto al Cap. 6 reparado: muros infinitos anclados (`F₀ ⊂ F₁ ⊂ F₂ ⊂ F₃`) y experimento de sufijos aleatorios; FST real de 29 estados para Penrose P2 con verificador de completitud y espuelas *slide-sideways*; diff exacto `Z[ω]` a 120° de `H` (`1003/153`, `0` cambios en `F`) + poda NFA unidireccional; simetrías `3×`/`2×` sin solapamiento (`0` cometas), aura 10-Hex y buscadores sobre autómatas.
 - Añadida prueba de montaje DOM simulado en `tests/test-algo3.js` cubriendo los 5 laboratorios nuevos y guardas estáticas contra `withWorld` / `onClick:`.
+
+### Fase 4 · Extensión `aperiodic-followup` (*Beyond «Beyond the wall»*, Cap. 11–14)
+- Nuevo módulo `algoritmo_4_seguimiento_y_h7h8/` con especificaciones `DOC_STE100_EN.md` / `DOC_STE100_ES.md` (10 docs validados), `followup-engine.js` y `followup-view.js`.
+- Cap. 11: Reconocedor simbólico por relaciones de equivalencia (Union-Find) y modos del buscador inverso de coordenadas NFA.
+- Cap. 12: Reglas exactas de aristas verde/amarilla `H7/H8` para *The Hat* (`H8 = +8×`, `Anti-Hat = −1×`, `H7 = 7 Hats`, hélice, estrella) con animador paso a paso y cancelación de espuelas.
+- Cap. 13: Pentagrids singulares de De Bruijn (perturbación `ε ∈ [-0.08, +0.08]`) y teselados singulares exactos de *The Hat* (`T→H→T`, `P→P`, `H`).
+- Cap. 14: Teselado periódico Estrellas + Hélices (`Nv.0` y `Nv.1`), teselados límite `6×`/`3×` y comparativa de los 5 sistemas incluyendo `HHTPFFF`.

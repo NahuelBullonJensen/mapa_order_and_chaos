@@ -5,7 +5,8 @@ const suites = [
   ['Common Grids & HTPF', require('./test-common.js')],
   ['Algoritmo 1 (Poda y Deriva)', require('./test-algo1.js')],
   ['Algoritmo 2 (Combinatorio e Infinito)', require('./test-algo2.js')],
-  ['Algoritmo 3 (Transductores y 4-Colores)', require('./test-algo3.js')]
+  ['Algoritmo 3 (Transductores y 4-Colores)', require('./test-algo3.js')],
+  ['Algoritmo 4 (Seguimiento, H7/H8 y Singulares)', require('./test-algo4.js')]
 ];
 
 let failed = 0;

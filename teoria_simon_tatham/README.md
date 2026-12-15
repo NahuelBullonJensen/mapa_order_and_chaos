@@ -34,6 +34,10 @@ La aplicación no utiliza pasos de compilación, empaquetadores ni peticiones `f
 | **8** | **Transductores deterministas, paso `(s, r)` y espuelas** | Banco FST interactivo con grafo SVG paso a paso: Penrose P2 completo (`29` estados), espuela con *slide-sideways* y prueba de completitud |
 | **9** | **Ambigüedad exacta HTPF en *The Hat*** | Cotejo exacto `Z[ω]` tras rotar `H` 120° (`H₁/H₂/H₃`, `0` sombreros `F` alterados) + probador unidireccional de poda NFA |
 | **10** | **Sistema 10-Hex (Ping y Klee), simetrías y autómatas** | Simetrías exactas `3×` y `2×` sin solapamiento (`0` cometas repetidas), aura 10-Hex y buscadores de ciclos e inverso DFA |
+| **11** | **Reconocedores por equivalencia y buscador inverso NFA** (*aperiodic-followup*) | Fusión simbólica Union-Find paso a paso sobre `{"abc", "abdbc"}` + los 3 modos de salida del buscador de coordenadas |
+| **12** | **Sustitución directa `H7/H8` y el Anti-Sombrero** | Expansión animada arista a arista verde/amarilla (`H8 = +8×`, `Anti-Hat = −1×`, `H7 = 7 Hats`, hélice, estrella) con cancelación de espuelas |
+| **13** | **Pentagrids de De Bruijn y singulares exactos en *The Hat*** | Deslizador singular `ε ∈ [-0.08, +0.08]` en pentagrid P3 + gusanos exactos `T→H→T`, `P→P` y `H` en `Z[ω]` |
+| **14** | **Estrellas, hélices periódicas y comparativa (`HHTPFFF`)** | Familia periódica Houston–Mostert (`Nv.0` y `Nv.1`), teselados límite `6×`/`3×` y selector de los 5 sistemas Hat incluyendo `HHTPFFF` |
 
 ---
 
@@ -67,12 +71,17 @@ teoria_simon_tatham/
 │   ├── DOC_STE100_EN.md / DOC_STE100_ES.md       # Especificación ASD-STE100 (EN y ES)
 │   ├── transducer-engine.js                      # 4-colores, muros, FST P2 (29 est.), diff H 120°, simetrías
 │   └── transducer-view.js                        # Vistas interactivas de Capítulos 6 al 10
+├── algoritmo_4_seguimiento_y_h7h8/               # Extensión aperiodic-followup (Beyond "Beyond the wall")
+│   ├── DOC_STE100_EN.md / DOC_STE100_ES.md       # Especificación ASD-STE100 (EN y ES)
+│   ├── followup-engine.js                        # Equivalencias Union-Find, H7/H8, pentagrids y estrellas/hélices
+│   └── followup-view.js                          # Vistas interactivas de Capítulos 11 al 14
 └── tests/                                        # Suite automatizada en Node.js (cero dependencias)
-    ├── test-ste100.js                            # Validador de reglas ASD-STE100 en los 8 documentos
+    ├── test-ste100.js                            # Validador de reglas ASD-STE100 en los 10 documentos
     ├── test-common.js                            # Axiomas Z[ω], 24 transiciones cometa y conteos HTPF
     ├── test-algo1.js                             # Deriva flotante y completitud exacta de poda
     ├── test-algo2.js                             # Consistencia de kitemap/metamap en 600+ teselas y 12 semillas
     ├── test-algo3.js                             # 4-colores, P2 FST, espuelas, diff H 120°, simetrías y montaje DOM
+    ├── test-algo4.js                             # Equivalencias, áreas H7/H8, pentagrids, singulares y montaje DOM
     └── run-all.js                                # Ejecutor integral
 ```
 
@@ -87,8 +96,9 @@ node teoria_simon_tatham/tests/run-all.js
 ```
 
 Verifica automáticamente:
-1. Cumplimiento de formato **ASD-STE100** (glosario y límites de longitud por oración) en los 8 documentos `DOC_STE100_*.md`.
+1. Cumplimiento de formato **ASD-STE100** (glosario y límites de longitud por oración) en los 10 documentos `DOC_STE100_*.md`.
 2. Axiomas algebraicos de `D6 × Z²`, las 24 transiciones entre cometas y los conteos exactos `HTPF` (disjunto `25, 4, 14, 16 → H₂=169` y solapado `13, 7, 11, 11`).
 3. Completitud exacta de la poda del **Algoritmo 1** (`0` falsos negativos frente a la expansión completa sin poda).
 4. Invariante topológico sin colisiones del **Algoritmo 2** mediante *flood-fill* BFS de 600 teselas y caminatas aleatorias sobre 12 semillas en los 4 tipos iniciales (`H, T, P, F`).
 5. Coloración en 4 colores sin conflictos, muros `F₀..F₃`, FST Penrose P2 de 29 estados completo, espuelas *slide-sideways*, diff exacto `120°` de `H`, simetrías `0`-solape y montaje DOM de los Capítulos 6 al 10.
+6. Fusión simbólica Union-Find (`4` clases), mapeos exactos `H7/H8` (`+8×`, `-1×`, `7 Hats`, `9 Hats + Hélice`, `+1×`), pentagrids singulares `ε = 0`, gusanos `T/P` en `Z[ω]` y montaje DOM de los Capítulos 11 al 14.

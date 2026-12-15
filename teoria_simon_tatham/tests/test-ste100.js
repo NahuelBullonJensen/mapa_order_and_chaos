@@ -14,7 +14,9 @@ function run() {
     'algoritmo_2_coordenadas_combinatorias/DOC_STE100_EN.md',
     'algoritmo_2_coordenadas_combinatorias/DOC_STE100_ES.md',
     'algoritmo_3_transductores_y_cuatro_colores/DOC_STE100_EN.md',
-    'algoritmo_3_transductores_y_cuatro_colores/DOC_STE100_ES.md'
+    'algoritmo_3_transductores_y_cuatro_colores/DOC_STE100_ES.md',
+    'algoritmo_4_seguimiento_y_h7h8/DOC_STE100_EN.md',
+    'algoritmo_4_seguimiento_y_h7h8/DOC_STE100_ES.md'
   ];
 
   for (const rel of docs) {

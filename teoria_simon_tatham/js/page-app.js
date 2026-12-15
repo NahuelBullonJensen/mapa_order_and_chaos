@@ -10,7 +10,7 @@
       throw new Error('Falta inicializar el espacio de nombres window.TathamHat');
     }
 
-    // 1. Montar los 10 laboratorios desde sus módulos independientes
+    // 1. Montar los 14 laboratorios desde sus módulos independientes
     const labs = {
       ch1: null,
       ch2: null,
@@ -21,7 +21,11 @@
       ch7: null,
       ch8: null,
       ch9: null,
-      ch10: null
+      ch10: null,
+      ch11: null,
+      ch12: null,
+      ch13: null,
+      ch14: null
     };
 
     const el1 = document.getElementById('lab-ch1');
@@ -34,6 +38,10 @@
     const el8 = document.getElementById('lab-ch8');
     const el9 = document.getElementById('lab-ch9');
     const el10 = document.getElementById('lab-ch10');
+    const el11 = document.getElementById('lab-ch11');
+    const el12 = document.getElementById('lab-ch12');
+    const el13 = document.getElementById('lab-ch13');
+    const el14 = document.getElementById('lab-ch14');
 
     if (el1 && ns.algo1View) labs.ch1 = ns.algo1View.mountProblemComparator(el1);
     if (el2 && ns.anatomyView) labs.ch2 = ns.anatomyView.mountAnatomyExplorer(el2);
@@ -45,6 +53,10 @@
     if (el8 && ns.algo3View) labs.ch8 = ns.algo3View.mountTransducerWorkbench(el8);
     if (el9 && ns.algo3View) labs.ch9 = ns.algo3View.mountHtpfAmbiguityLab(el9);
     if (el10 && ns.algo3View) labs.ch10 = ns.algo3View.mountSymmetryAndAutomataLab(el10);
+    if (el11 && ns.algo4View) labs.ch11 = ns.algo4View.mountEquivalenceLab(el11);
+    if (el12 && ns.algo4View) labs.ch12 = ns.algo4View.mountH7H8Lab(el12);
+    if (el13 && ns.algo4View) labs.ch13 = ns.algo4View.mountSingularTilingsLab(el13);
+    if (el14 && ns.algo4View) labs.ch14 = ns.algo4View.mountStarsPropellersLab(el14);
 
     ns.mountedLabs = labs;
 
@@ -150,6 +162,24 @@
       } else if (cmd === 'ch10-twofold' && el10 && labs.ch10) {
         labs.ch10.setMode('twofold');
         el10.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (cmd === 'ch11-merge' && el11 && labs.ch11) {
+        labs.ch11.setStep(4);
+        el11.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (cmd === 'ch12-antihat' && el12 && labs.ch12) {
+        labs.ch12.setShape('reflected_hat');
+        el12.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (cmd === 'ch13-cartwheel' && el13 && labs.ch13) {
+        labs.ch13.setPentagridCartwheel(0);
+        el13.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (cmd === 'ch13-hat-pp' && el13 && labs.ch13) {
+        labs.ch13.setHatSingular('twofold_PP');
+        el13.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (cmd === 'ch14-propeller' && el14 && labs.ch14) {
+        labs.ch14.setMode('limit_propeller');
+        el14.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (cmd === 'ch14-hhtpfff' && el14 && labs.ch14) {
+        labs.ch14.selectSystem('hhtpfff');
+        el14.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     });
   }
