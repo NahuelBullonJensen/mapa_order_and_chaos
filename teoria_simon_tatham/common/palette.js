@@ -59,9 +59,9 @@
     }
     if (mode === 'chirality') {
       return {
-        fill: isReflected ? '#2563eb' : '#64748b',
-        stroke: '#0f172a',
-        text: '#f8fafc'
+        fill: isReflected ? '#2563eb' : '#94a3b8',
+        stroke: isReflected ? '#93c5fd' : '#0f172a',
+        text: isReflected ? '#f8fafc' : '#0b0d12'
       };
     }
     const info = KIND_INFO[kind] || KIND_INFO.H;

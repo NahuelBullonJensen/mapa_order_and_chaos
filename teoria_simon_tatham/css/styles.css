@@ -66,9 +66,9 @@ body {
 
 /* Cabecera hero editorial */
 .hero {
-  max-width: 1240px;
+  max-width: 1760px;
   margin: 0 auto;
-  padding: 54px 28px 32px;
+  padding: 40px 24px 28px 16px;
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -94,14 +94,14 @@ body {
   line-height: 1.18;
   letter-spacing: -0.025em;
   color: #ffffff;
-  max-width: 24ch;
+  max-width: 34ch;
 }
 
 .hero-lead {
   margin: 0 0 22px;
-  font-size: 1.12rem;
+  font-size: 1.1rem;
   color: var(--text-secondary);
-  max-width: 72ch;
+  max-width: 92ch;
 }
 
 .hero-meta-row {
@@ -129,14 +129,15 @@ body {
   text-decoration: underline;
 }
 
-/* Maquetación editorial + índice lateral fijo */
+/* Maquetación editorial + índice lateral pegado a la izquierda + panel derecho conceptual */
 .page-layout {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 36px 28px 84px;
+  width: 100%;
+  max-width: 1780px;
+  margin: 0;
+  padding: 28px 24px 84px 12px;
   display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
-  gap: 38px;
+  grid-template-columns: 214px minmax(0, 1fr);
+  gap: 28px;
   align-items: start;
 }
 
@@ -227,9 +228,20 @@ body {
   border-bottom: none;
 }
 
+.chapter-intro-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(300px, 0.88fr);
+  gap: 28px;
+  align-items: start;
+}
+
+.chapter-text {
+  min-width: 0;
+}
+
 .chapter-header {
-  max-width: 72ch;
-  margin-bottom: 22px;
+  max-width: none;
+  margin-bottom: 18px;
 }
 
 .chapter-kicker {
@@ -251,8 +263,8 @@ body {
 }
 
 .prose {
-  max-width: 72ch;
-  font-size: 1.02rem;
+  max-width: none;
+  font-size: 1.03rem;
   color: var(--text-secondary);
 }
 
@@ -287,7 +299,7 @@ body {
 
 /* Cajas pedagógicas y fórmulas */
 .callout {
-  max-width: 72ch;
+  max-width: none;
   margin: 20px 0 24px;
   padding: 16px 18px;
   border-radius: var(--radius-md);
@@ -313,7 +325,7 @@ body {
 }
 
 .formula-strip {
-  max-width: 72ch;
+  max-width: none;
   margin: 16px 0 20px;
   padding: 12px 16px;
   border-radius: var(--radius-md);
@@ -351,7 +363,7 @@ body {
 
 /* Tabla comparativa */
 .editorial-table-wrap {
-  max-width: 78ch;
+  max-width: none;
   margin: 20px 0 26px;
   overflow-x: auto;
   border-radius: var(--radius-md);
@@ -852,10 +864,52 @@ body {
   white-space: normal;
 }
 
+/* Panel derecho de ilustraciones conceptuales */
+.concept-panel {
+  position: sticky;
+  top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.concept-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 13px 14px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+}
+
+.concept-card-title {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.concept-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
+  background: #090c12;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.concept-caption {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
 .page-footer {
-  max-width: 1240px;
+  max-width: 1760px;
   margin: 0 auto;
-  padding: 28px 28px 54px;
+  padding: 28px 24px 54px 16px;
   border-top: 1px solid var(--border-subtle);
   font-size: 13px;
   color: var(--text-muted);
@@ -870,10 +924,22 @@ body {
   text-decoration: none;
 }
 
-@media (max-width: 1020px) {
+@media (max-width: 1180px) {
+  .chapter-intro-grid {
+    grid-template-columns: 1fr;
+  }
+  .concept-panel {
+    position: static;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  }
+}
+
+@media (max-width: 980px) {
   .page-layout {
     grid-template-columns: 1fr;
     gap: 24px;
+    padding: 24px 16px 64px;
   }
   .toc-rail {
     position: static;
@@ -887,4 +953,70 @@ body {
     border-left: none;
     border-top: 1px solid var(--border-subtle);
   }
+}
+
+
+/* Cap. 7: Simulador FST + geometría de ambigüedad */
+.transducer-split {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fst-panel {
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 10px;
+  padding: 12px;
+  background: rgba(15, 23, 42, 0.65);
+}
+
+.fst-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 10px 0;
+  font-size: 0.88rem;
+  color: #cbd5e1;
+}
+
+.fst-input {
+  background: #0b1120;
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+}
+
+.fst-result {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  font-size: 0.88rem;
+  color: #e0f2fe;
+  margin-bottom: 10px;
+}
+
+.fst-table-wrap {
+  overflow-x: auto;
+}
+
+.fst-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.fst-table th,
+.fst-table td {
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.fst-table .emit {
+  color: #fbbf24;
+  font-family: ui-monospace, monospace;
 }

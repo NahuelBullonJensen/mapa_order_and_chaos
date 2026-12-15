@@ -18,6 +18,8 @@
   <script defer src="./algoritmo_2_coordenadas_combinatorias/algo2-tables.js"></script>
   <script defer src="./algoritmo_2_coordenadas_combinatorias/algo2-engine.js"></script>
   <script defer src="./algoritmo_2_coordenadas_combinatorias/algo2-view.js"></script>
+  <script defer src="./algoritmo_3_transductores_y_cuatro_colores/transducer-engine.js"></script>
+  <script defer src="./algoritmo_3_transductores_y_cuatro_colores/transducer-view.js"></script>
   <script defer src="./js/page-app.js"></script>
 </head>
 <body>
@@ -49,48 +51,87 @@
         <li><a class="toc-link" href="#cap-3"><span class="toc-num">03</span>Coordenadas combinatorias</a></li>
         <li><a class="toc-link" href="#cap-4"><span class="toc-num">04</span>Algoritmo 1 (Poda recursiva)</a></li>
         <li><a class="toc-link" href="#cap-5"><span class="toc-num">05</span>Algoritmo 2 (Sobre la marcha)</a></li>
+        <li><a class="toc-link" href="#cap-6"><span class="toc-num">06</span>Coloración en 4 colores</a></li>
+        <li><a class="toc-link" href="#cap-7"><span class="toc-num">07</span>Transductores y muros</a></li>
       </ul>
       <div class="toc-footer">
-        Cada gráfico ejecuta en vivo la implementación real de <code>common/</code>, <code>algoritmo_1</code> y <code>algoritmo_2</code>.
+        Cada gráfico ejecuta en vivo la implementación real de <code>common/</code>, <code>algoritmo_1</code>, <code>algoritmo_2</code> y <code>algoritmo_3</code>.
       </div>
     </nav>
 
     <main class="article-stream">
       <!-- CAPÍTULO 1 -->
       <section class="chapter" id="cap-1">
-        <div class="chapter-header">
-          <div class="chapter-kicker">Capítulo 1</div>
-          <h2>El problema de generar teselados infinitos en computadora</h2>
-        </div>
+        <div class="chapter-intro-grid">
+          <div class="chapter-text">
+            <div class="chapter-header">
+              <div class="chapter-kicker">Capítulo 1</div>
+              <h2>El problema de generar teselados infinitos en computadora</h2>
+            </div>
 
-        <div class="prose">
-          <p>
-            Un teselado periódico (como un tablero de ajedrez o una malla hexagonal) es trivial de dibujar:
-            elegís una celda fundamental y repetís sus coordenadas <code>(x, y)</code> por traslación.
-            Pero en un <strong>teselado aperiódico</strong> como el de <strong>The Hat</strong> no existe ningún período que se repita.
-            Aun así, el plano infinito posee <em>isomorfismo local</em>: cualquier ventana finita que observes aparece infinitas veces en todo el plano,
-            y nuestro objetivo es generar al azar una ventana finita que sea <strong>localmente consistente</strong> con un teselado válido infinito.
-          </p>
-          <p>
-            ¿Qué pasa si intentamos hacerlo de forma ingenua? Partimos de una supertesela gigante y la subdividimos una y otra vez aplicando
-            multiplicaciones de matrices con coordenadas cartesianas en coma flotante <code>(x, y)</code>.
-            Pronto chocamos contra dos muros computacionales:
-          </p>
-          <ul>
-            <li>
-              <strong>Deriva numérica acumulada:</strong> La geometría de <em>The Hat</em> involucra alturas irracionales (<code>√3/2</code>) y rotaciones de 60°.
-              Tras varios niveles de multiplicación afín, los errores de redondeo separan vértices que deberían coincidir exactamente, abriendo grietas o haciendo fallar las pruebas de vecindad.
-              <button type="button" class="inline-action" data-cmd="ch1-low-bits">Ver grietas a 10 bits</button>
-            </li>
-            <li>
-              <strong>Explosión exponencial de trabajo inútil:</strong> Cada generación multiplica el número de teselas por <code>φ⁴ ≈ 6,854</code>.
-              Para recortar apenas unas decenas de teselas visibles dentro de una pantalla pequeña, el método ingenuo construye y descarta miles o millones de teselas fuera del borde.
-              <button type="button" class="inline-action" data-cmd="ch1-lv3-waste">Medir desperdicio en Nivel 3</button>
-            </li>
-          </ul>
-          <p>
-            <em>(Nota breve de contexto: en su artículo, Tatham comienza ilustrando estas dificultades sobre teselas de Penrose con razón áurea; aquí adaptamos sus ideas y algoritmos directamente a la monotesela <strong>The Hat</strong>).</em>
-          </p>
+            <div class="prose">
+              <p>
+                Un teselado periódico (como un tablero de ajedrez o una malla hexagonal) es trivial de dibujar:
+                elegís una celda fundamental y repetís sus coordenadas <code>(x, y)</code> por traslación.
+                Pero en un <strong>teselado aperiódico</strong> como el de <strong>The Hat</strong> no existe ningún período que se repita.
+                Aun así, el plano infinito posee <em>isomorfismo local</em>: cualquier ventana finita que observes aparece infinitas veces en todo el plano,
+                y nuestro objetivo es generar al azar una ventana finita que sea <strong>localmente consistente</strong> con un teselado válido infinito.
+              </p>
+              <p>
+                ¿Qué pasa si intentamos hacerlo de forma ingenua? Partimos de una supertesela gigante y la subdividimos una y otra vez aplicando
+                multiplicaciones de matrices con coordenadas cartesianas en coma flotante <code>(x, y)</code>.
+                Pronto chocamos contra dos muros computacionales:
+              </p>
+              <ul>
+                <li>
+                  <strong>Deriva numérica acumulada:</strong> La geometría de <em>The Hat</em> involucra alturas irracionales (<code>√3/2</code>) y rotaciones de 60°.
+                  Tras varios niveles de multiplicación afín, los errores de redondeo separan vértices que deberían coincidir exactamente, abriendo grietas o haciendo fallar las pruebas de vecindad.
+                  <button type="button" class="inline-action" data-cmd="ch1-low-bits">Ver grietas a 10 bits</button>
+                </li>
+                <li>
+                  <strong>Explosión exponencial de trabajo inútil:</strong> Cada generación multiplica el número de teselas por <code>φ⁴ ≈ 6,854</code>.
+                  Para recortar apenas unas decenas de teselas visibles dentro de una pantalla pequeña, el método ingenuo construye y descarta miles o millones de teselas fuera del borde.
+                  <button type="button" class="inline-action" data-cmd="ch1-lv3-waste">Medir desperdicio en Nivel 3</button>
+                </li>
+              </ul>
+              <p>
+                <em>(Nota breve de contexto: en su artículo, Tatham comienza ilustrando estas dificultades sobre teselas de Penrose con razón áurea; aquí adaptamos sus ideas y algoritmos directamente a la monotesela <strong>The Hat</strong>).</em>
+              </p>
+            </div>
+          </div>
+
+          <aside class="concept-panel" aria-label="Ilustraciones conceptuales del Capítulo 1">
+            <div class="concept-card">
+              <p class="concept-card-title">1A · Deriva flotante vs red exacta Z[ω]</p>
+              <svg class="concept-svg" viewBox="0 0 320 155" role="img" aria-label="Comparación de vértices exactos contra grietas por deriva flotante">
+                <g transform="translate(88, 78) scale(16)">
+                  <polygon points="0,0 -1.5,0.87 -1,1.73 1,1.73 1.5,0.87 3,1.73 4.5,0.87 4,0 3,0 3,-1.73 1.5,-2.6 1,-1.73 0,-1.73" fill="#9ca3af" fill-opacity="0.28" stroke="#38bdf8" stroke-width="0.1" stroke-dasharray="0.25 0.2"/>
+                  <polygon points="0.24,-0.18 -1.28,0.72 -0.82,1.61 1.18,1.59 1.68,0.72 3.22,1.56 4.65,0.72 4.14,-0.16 3.16,-0.15 3.18,-1.88 1.65,-2.72 1.16,-1.86 0.14,-1.85" fill="#9ca3af" fill-opacity="0.52" stroke="#f8fafc" stroke-width="0.09"/>
+                  <line x1="0" y1="0" x2="0.24" y2="-0.18" stroke="#ef4444" stroke-width="0.18"/>
+                  <line x1="3" y1="1.73" x2="3.22" y2="1.56" stroke="#ef4444" stroke-width="0.18"/>
+                  <line x1="1.5" y1="-2.6" x2="1.65" y2="-2.72" stroke="#ef4444" stroke-width="0.18"/>
+                  <circle cx="0" cy="0" r="0.18" fill="#38bdf8"/>
+                  <circle cx="0.24" cy="-0.18" r="0.18" fill="#ef4444"/>
+                </g>
+                <text x="14" y="22" fill="#bae6fd" font-size="10.5" font-family="ui-monospace, monospace">Red exacta Z[ω] (contorno cian)</text>
+                <text x="14" y="142" fill="#fca5a5" font-size="10.5" font-family="ui-monospace, monospace">Grieta por redondeo (x, y) flotante</text>
+              </svg>
+              <p class="concept-caption">Multiplicar matrices con <code>√3/2</code> acumulado separa esquinas compartidas (rojo) respecto a la red entera exacta (cian).</p>
+            </div>
+
+            <div class="concept-card">
+              <p class="concept-card-title">1B · Explosión exponencial vs ventana visible</p>
+              <svg class="concept-svg" viewBox="0 0 320 148" role="img" aria-label="Crecimiento exponencial de teselas fuera del viewport">
+                <polygon points="160,12 246,44 268,108 160,136 52,108 74,44" fill="rgba(248,113,113,0.12)" stroke="rgba(248,113,113,0.55)" stroke-width="1.4" stroke-dasharray="5 4"/>
+                <polygon points="160,28 216,52 224,96 160,118 96,96 104,52" fill="rgba(148,163,184,0.14)" stroke="rgba(148,163,184,0.45)" stroke-width="1.1"/>
+                <rect x="128" y="54" width="64" height="42" rx="3" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="2"/>
+                <text x="160" y="79" text-anchor="middle" fill="#e0f2fe" font-size="10.5" font-weight="700" font-family="system-ui, sans-serif">Viewport</text>
+                <text x="18" y="24" fill="#fca5a5" font-size="10" font-family="ui-monospace, monospace">Niv.3: 1.156 Hats</text>
+                <text x="18" y="138" fill="#94a3b8" font-size="10" font-family="ui-monospace, monospace">&gt;85% descartado sin poda</text>
+              </svg>
+              <p class="concept-caption">Sin poda espacial, el método ingenuo calcula cientos o miles de teselas fuera de la pantalla antes de recortar.</p>
+            </div>
+          </aside>
         </div>
 
         <div class="lab-container" id="lab-ch1"></div>
@@ -98,38 +139,103 @@
 
       <!-- CAPÍTULO 2 -->
       <section class="chapter" id="cap-2">
-        <div class="chapter-header">
-          <div class="chapter-kicker">Capítulo 2</div>
-          <h2>La anatomía de The Hat y su sistema de sustitución</h2>
-        </div>
+        <div class="chapter-intro-grid">
+          <div class="chapter-text">
+            <div class="chapter-header">
+              <div class="chapter-kicker">Capítulo 2</div>
+              <h2>La anatomía de The Hat y su sistema de sustitución</h2>
+            </div>
 
-        <div class="prose">
-          <p>
-            Descubierta en 2023 por Smith, Myers, Kaplan y Goodman-Strauss, <strong>The Hat</strong> es una monotesela aperiódica construida al unir exactamente
-            <strong>8 cometas (<em>kites</em>)</strong> de la grilla trihexagonal deltoidal <code>[3.4.6.4]</code>.
-            Aunque geométricamente posee 13 lados, su frontera está formada por <strong>14 aristas de cometa</strong>: dos aristas cortas consecutivas quedan colineales formando un segmento de longitud 2.
-          </p>
-          <p>
-            Al vivir sobre una malla hexagonal, todos sus vértices viven exactamente en el anillo de enteros de Eisenstein <code>Z[ω]</code> (con <code>ω = 1/2 + i·√3/2</code>), sin necesidad de usar números flotantes hasta el instante final de dibujar en pantalla.
-          </p>
-        </div>
+            <div class="prose">
+              <p>
+                Descubierta en 2023 por Smith, Myers, Kaplan y Goodman-Strauss, <strong>The Hat</strong> es una monotesela aperiódica construida al unir exactamente
+                <strong>8 cometas (<em>kites</em>)</strong> de la grilla trihexagonal deltoidal <code>[3.4.6.4]</code>.
+                Aunque geométricamente posee 13 lados, su frontera está formada por <strong>14 aristas de cometa</strong>: dos aristas cortas consecutivas quedan colineales formando un segmento de longitud 2.
+              </p>
+              <p>
+                Al vivir sobre una malla hexagonal, todos sus vértices viven exactamente en el anillo de enteros de Eisenstein <code>Z[ω]</code> (con <code>ω = 1/2 + i·√3/2</code>), sin necesidad de usar números flotantes hasta el instante final de dibujar en pantalla.
+              </p>
+            </div>
 
-        <div class="formula-strip">
-          Z[ω] = { a + b·ω | a, b ∈ Z } &nbsp;→&nbsp; rot60(a, b) = (-b, a+b) &nbsp;|&nbsp; reflX(a, b) = (a+b, -b) &nbsp;|&nbsp; x = a + 0.5b, y = (√3/2)b
-        </div>
+            <div class="formula-strip">
+              Z[ω] = { a + b·ω | a, b ∈ Z } &nbsp;→&nbsp; rot60(a, b) = (-b, a+b) &nbsp;|&nbsp; reflX(a, b) = (a+b, -b) &nbsp;|&nbsp; x = a + 0.5b, y = (√3/2)b
+            </div>
 
-        <div class="prose">
-          <p>
-            Para probar y construir teselados infinitos de <em>The Hat</em>, las teselas individuales se agrupan en cuatro familias de <strong>metateselas jerárquicas</strong>:
-            <strong>H</strong> (hexágono de 4 Hats, donde uno es la única <button type="button" class="inline-action" data-cmd="ch2-antitile">antitesela reflejada H₁</button>),
-            <strong>T</strong> (triángulo de 1 Hat), <strong>P</strong> (paralelogramo de 2 Hats) y <strong>F</strong> (pentágono de 2 Hats).
-          </p>
-          <p>
-            Al inflar o deflacionar estas metateselas surge una distinción crucial en el artículo de Simon Tatham:
-            en una <strong>partición disjunta</strong> (<code>H:10, T:1, P:5, F:6</code> hijos), ninguna tesela se repite y las cantidades crecen como cuadrados de Fibonacci (<code>25 → 169 → 1.156</code>);
-            en cambio, si incluimos todas las metateselas que cruzan los bordes de una supertesela obtenemos la <strong>expansión solapada de Tatham</strong> (<code>H:13, T:7, P:11, F:11</code>), clave para cruzar fronteras sin perder vecinos.
-            <button type="button" class="inline-action" data-cmd="ch2-overlap">Probar expansión solapada 13/7/11/11</button>
-          </p>
+            <div class="prose">
+              <p>
+                Para probar y construir teselados infinitos de <em>The Hat</em>, las teselas individuales se agrupan en cuatro familias de <strong>metateselas jerárquicas</strong>:
+                <strong>H</strong> (hexágono de 4 Hats, donde uno es la única <button type="button" class="inline-action" data-cmd="ch2-antitile">antitesela reflejada H₁</button>),
+                <strong>T</strong> (triángulo de 1 Hat), <strong>P</strong> (paralelogramo de 2 Hats) y <strong>F</strong> (pentágono de 2 Hats).
+              </p>
+              <p>
+                Al inflar o deflacionar estas metateselas surge una distinción crucial en el artículo de Simon Tatham:
+                en una <strong>partición disjunta</strong> (<code>H:10, T:1, P:5, F:6</code> hijos), ninguna tesela se repite y las cantidades crecen como cuadrados de Fibonacci (<code>25 → 169 → 1.156</code>);
+                en cambio, si incluimos todas las metateselas que cruzan los bordes de una supertesela obtenemos la <strong>expansión solapada de Tatham</strong> (<code>H:13, T:7, P:11, F:11</code>), clave para cruzar fronteras sin perder vecinos.
+                <button type="button" class="inline-action" data-cmd="ch2-overlap">Probar expansión solapada 13/7/11/11</button>
+              </p>
+            </div>
+          </div>
+
+          <aside class="concept-panel" aria-label="Ilustraciones conceptuales del Capítulo 2">
+            <div class="concept-card">
+              <p class="concept-card-title">2A · Polígono The Hat = 8 cometas [3.4.6.4]</p>
+              <svg class="concept-svg" viewBox="0 0 320 170" role="img" aria-label="Polígono The Hat descompuesto en 8 cometas">
+                <g transform="translate(105, 92) scale(24)">
+                  <polygon points="0.00,0.00 -1.50,0.87 -1.00,1.73 0.00,1.73" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="0.05"/>
+                  <polygon points="0.00,0.00 0.00,1.73 1.00,1.73 1.50,0.87" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="0.05"/>
+                  <polygon points="3.00,1.73 4.50,0.87 4.00,0.00 3.00,0.00" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="0.05"/>
+                  <polygon points="3.00,1.73 3.00,0.00 2.00,0.00 1.50,0.87" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="0.05"/>
+                  <polygon points="3.00,-1.73 1.50,-0.87 2.00,0.00 3.00,0.00" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="0.05"/>
+                  <polygon points="3.00,-1.73 1.50,-2.60 1.00,-1.73 1.50,-0.87" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="0.05"/>
+                  <polygon points="0.00,0.00 1.50,0.87 2.00,0.00 1.50,-0.87" fill="rgba(250,204,21,0.18)" stroke="#38bdf8" stroke-width="0.05"/>
+                  <polygon points="0.00,0.00 1.50,-0.87 1.00,-1.73 0.00,-1.73" fill="rgba(56,189,248,0.14)" stroke="#38bdf8" stroke-width="0.05"/>
+                  <polygon points="0.00,0.00 -1.50,0.87 -1.00,1.73 1.00,1.73 1.50,0.87 3.00,1.73 4.50,0.87 4.00,0.00 3.00,0.00 3.00,-1.73 1.50,-2.60 1.00,-1.73 0.00,-1.73" fill="none" stroke="#f8fafc" stroke-width="0.12" stroke-linejoin="round"/>
+                </g>
+                <text x="14" y="22" fill="#e2e8f0" font-size="10.5" font-family="ui-monospace, monospace">13 vértices · 14 aristas de cometa</text>
+                <text x="14" y="156" fill="#fde047" font-size="10" font-family="ui-monospace, monospace">Aristas cortas = 1 · largas = √3</text>
+              </svg>
+              <p class="concept-caption">Cada cometa tiene vértices enteros en <code>Z[ω]</code>. Dos aristas cortas colineales forman el lado de longitud 2.</p>
+            </div>
+
+            <div class="concept-card">
+              <p class="concept-card-title">2B · Metateselas H, T, P, F y Antitesela H₁</p>
+              <svg class="concept-svg" viewBox="0 0 320 175" role="img" aria-label="Metateselas H, T, P, F y la antitesela reflejada H1">
+                <!-- H (4 Hats: 3 normales + 1 reflejada azul) -->
+                <g transform="translate(22, 130) scale(11.5)">
+                  <polygon points="2.00,-3.46 2.00,-5.20 1.00,-5.20 0.00,-3.46 0.50,-2.60 -1.00,-1.73 -1.00,0.00 0.00,0.00 0.50,-0.87 2.00,0.00 3.50,-0.87 3.00,-1.73 3.50,-2.60" fill="#9ca3af" stroke="#0b0d12" stroke-width="0.14"/>
+                  <polygon points="8.00,-3.46 8.00,-5.20 7.00,-5.20 6.00,-3.46 6.50,-2.60 5.00,-1.73 5.00,0.00 6.00,0.00 6.50,-0.87 8.00,0.00 9.50,-0.87 9.00,-1.73 9.50,-2.60" fill="#9ca3af" stroke="#0b0d12" stroke-width="0.14"/>
+                  <polygon points="5.00,-5.20 6.50,-4.33 7.00,-5.20 6.00,-6.93 5.00,-6.93 5.00,-8.66 3.50,-9.53 3.00,-8.66 3.50,-7.79 2.00,-6.93 2.00,-5.20 3.00,-5.20 3.50,-4.33" fill="#9ca3af" stroke="#0b0d12" stroke-width="0.14"/>
+                  <polygon points="5.00,-1.73 5.00,0.00 4.00,0.00 3.00,-1.73 3.50,-2.60 2.00,-3.46 2.00,-5.20 3.00,-5.20 3.50,-4.33 5.00,-5.20 6.50,-4.33 6.00,-3.46 6.50,-2.60" fill="#2563eb" stroke="#93c5fd" stroke-width="0.16"/>
+                  <polygon points="0.00,0.00 8.00,0.00 9.00,-1.73 5.00,-8.66 3.00,-8.66 -1.00,-1.73" fill="none" stroke="#94a3b8" stroke-width="0.18"/>
+                </g>
+                <text x="68" y="156" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="ui-monospace, monospace">H₀ (3 + H₁ azul)</text>
+
+                <!-- T (1 Hat) -->
+                <g transform="translate(152, 72) scale(9.5)">
+                  <polygon points="1.00,-1.73 -0.50,-0.87 0.00,0.00 2.00,0.00 2.50,-0.87 4.00,0.00 5.50,-0.87 5.00,-1.73 4.00,-1.73 4.00,-3.46 2.50,-4.33 2.00,-3.46 1.00,-3.46" fill="#f8fafc" stroke="#0b0d12" stroke-width="0.16"/>
+                  <polygon points="0.00,0.00 6.00,0.00 3.00,-5.20" fill="none" stroke="#94a3b8" stroke-width="0.22"/>
+                </g>
+                <text x="180" y="88" text-anchor="middle" fill="#f8fafc" font-size="10" font-family="ui-monospace, monospace">T₀ (1 Hat)</text>
+
+                <!-- P (2 Hats) -->
+                <g transform="translate(238, 66) scale(8.5)">
+                  <polygon points="3.00,-1.73 1.50,-0.87 2.00,0.00 4.00,0.00 4.50,-0.87 6.00,0.00 7.50,-0.87 7.00,-1.73 6.00,-1.73 6.00,-3.46 4.50,-4.33 4.00,-3.46 3.00,-3.46" fill="#eab308" stroke="#0b0d12" stroke-width="0.18"/>
+                  <polygon points="0.00,-3.46 -1.50,-4.33 -2.00,-3.46 -1.00,-1.73 0.00,-1.73 0.00,0.00 1.50,0.87 2.00,0.00 1.50,-0.87 3.00,-1.73 3.00,-3.46 2.00,-3.46 1.50,-4.33" fill="#eab308" stroke="#0b0d12" stroke-width="0.18"/>
+                  <polygon points="0.00,0.00 8.00,0.00 6.00,-3.46 -2.00,-3.46" fill="none" stroke="#facc15" stroke-width="0.22"/>
+                </g>
+                <text x="262" y="88" text-anchor="middle" fill="#fde047" font-size="10" font-family="ui-monospace, monospace">P₀ (2 Hats)</text>
+
+                <!-- F (2 Hats) -->
+                <g transform="translate(204, 140) scale(9.5)">
+                  <polygon points="3.00,-1.73 1.50,-0.87 2.00,0.00 4.00,0.00 4.50,-0.87 6.00,0.00 7.50,-0.87 7.00,-1.73 6.00,-1.73 6.00,-3.46 4.50,-4.33 4.00,-3.46 3.00,-3.46" fill="#b47842" stroke="#0b0d12" stroke-width="0.18"/>
+                  <polygon points="0.00,-3.46 -1.50,-4.33 -2.00,-3.46 -1.00,-1.73 0.00,-1.73 0.00,0.00 1.50,0.87 2.00,0.00 1.50,-0.87 3.00,-1.73 3.00,-3.46 2.00,-3.46 1.50,-4.33" fill="#b47842" stroke="#0b0d12" stroke-width="0.18"/>
+                  <polygon points="0.00,0.00 6.00,0.00 7.00,-1.73 6.00,-3.46 -2.00,-3.46" fill="none" stroke="#d97706" stroke-width="0.22"/>
+                </g>
+                <text x="234" y="158" text-anchor="middle" fill="#fdba74" font-size="10" font-family="ui-monospace, monospace">F₀ (2 Hats)</text>
+              </svg>
+              <p class="concept-caption">Solo <strong>H₀</strong> contiene la antitesela reflejada (azul). El resto son rotaciones de la tesela estándar.</p>
+            </div>
+          </aside>
         </div>
 
         <div class="lab-container" id="lab-ch2"></div>
@@ -137,30 +243,69 @@
 
       <!-- CAPÍTULO 3 -->
       <section class="chapter" id="cap-3">
-        <div class="chapter-header">
-          <div class="chapter-kicker">Capítulo 3</div>
-          <h2>Coordenadas Combinatorias (adiós flotantes)</h2>
-        </div>
+        <div class="chapter-intro-grid">
+          <div class="chapter-text">
+            <div class="chapter-header">
+              <div class="chapter-kicker">Capítulo 3</div>
+              <h2>Coordenadas Combinatorias (adiós flotantes)</h2>
+            </div>
 
-        <div class="prose">
-          <p>
-            La idea central de Simon Tatham es tan elegante como radical: <strong>dejar de identificar una tesela por su posición geométrica <code>(x, y)</code></strong>
-            y pasar a identificarla únicamente por su <strong>árbol genealógico discreto</strong>.
-            Si conocemos qué supertesela de nivel <em>k</em> contiene a qué metatesela de nivel <em>k−1</em>, y así sucesivamente hasta llegar al Hat y a su cometa <code>0..7</code>, obtenemos una secuencia finita de números enteros:
-          </p>
-        </div>
+            <div class="prose">
+              <p>
+                La idea central de Simon Tatham es tan elegante como radical: <strong>dejar de identificar una tesela por su posición geométrica <code>(x, y)</code></strong>
+                y pasar a identificarla únicamente por su <strong>árbol genealógico discreto</strong>.
+                Si conocemos qué supertesela de nivel <em>k</em> contiene a qué metatesela de nivel <em>k−1</em>, y así sucesivamente hasta llegar al Hat y a su cometa <code>0..7</code>, obtenemos una secuencia finita de números enteros:
+              </p>
+            </div>
 
-        <div class="formula-strip">
-          Coordenada Combinatoria = [ raíz_k → índice_{k-1} → … → índice_0 (H₀/T₀/P₀/F₀) → hat_idx → cometa 0..7 ]
-        </div>
+            <div class="formula-strip">
+              Coordenada Combinatoria = [ raíz_k → índice_{k-1} → … → índice_0 (H₀/T₀/P₀/F₀) → hat_idx → cometa 0..7 ]
+            </div>
 
-        <div class="prose">
-          <p>
-            Esta representación inmune a la deriva numérica nunca acumula redondeos porque cada paso consiste solo en leer y reescribir enteros pequeños.
-            Sin embargo, tiene una sutileza fascinante en <em>The Hat</em>: debido a que las metateselas de bordes se solapan en el sistema <code>13/7/11/11</code>,
-            <strong>una misma tesela física cerca de un borde puede tener más de una coordenada combinatoria válida</strong> (no-unicidad).
-            <button type="button" class="inline-action" data-cmd="ch3-jump-alias">Localizar tesela con alias solapados</button>
-          </p>
+            <div class="prose">
+              <p>
+                Esta representación inmune a la deriva numérica nunca acumula redondeos porque cada paso consiste solo en leer y reescribir enteros pequeños.
+                Sin embargo, tiene una sutileza fascinante en <em>The Hat</em>: debido a que las metateselas de bordes se solapan en el sistema <code>13/7/11/11</code>,
+                <strong>una misma tesela física cerca de un borde puede tener más de una coordenada combinatoria válida</strong> (no-unicidad).
+                <button type="button" class="inline-action" data-cmd="ch3-jump-alias">Localizar tesela con alias solapados</button>
+              </p>
+            </div>
+          </div>
+
+          <aside class="concept-panel" aria-label="Ilustraciones conceptuales del Capítulo 3">
+            <div class="concept-card">
+              <p class="concept-card-title">3A · Dirección por árbol genealógico</p>
+              <svg class="concept-svg" viewBox="0 0 320 145" role="img" aria-label="Árbol genealógico discreto de una coordenada combinatoria">
+                <rect x="16" y="16" width="58" height="26" rx="6" fill="rgba(0,229,255,0.14)" stroke="#00e5ff" stroke-width="1.4"/>
+                <text x="45" y="33" text-anchor="middle" fill="#e0f2fe" font-size="11" font-family="ui-monospace, monospace">H₂</text>
+                <line x1="74" y1="29" x2="96" y2="29" stroke="#64748b" stroke-width="1.5"/>
+                <rect x="96" y="16" width="66" height="26" rx="6" fill="rgba(255,46,196,0.14)" stroke="#ff2ec4" stroke-width="1.4"/>
+                <text x="129" y="33" text-anchor="middle" fill="#fbcfe8" font-size="11" font-family="ui-monospace, monospace">P₁ [3]</text>
+                <line x1="162" y1="29" x2="184" y2="29" stroke="#64748b" stroke-width="1.5"/>
+                <rect x="184" y="16" width="66" height="26" rx="6" fill="rgba(148,163,184,0.16)" stroke="#94a3b8" stroke-width="1.4"/>
+                <text x="217" y="33" text-anchor="middle" fill="#f1f5f9" font-size="11" font-family="ui-monospace, monospace">F₀ [2]</text>
+                <path d="M 217 42 L 217 62 L 106 62 L 106 78" fill="none" stroke="#64748b" stroke-width="1.5"/>
+                <rect x="52" y="78" width="108" height="26" rx="6" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="1.5"/>
+                <text x="106" y="95" text-anchor="middle" fill="#bae6fd" font-size="11" font-family="ui-monospace, monospace">Hat #1 → k#4</text>
+                <text x="16" y="128" fill="#94a3b8" font-size="10.5" font-family="ui-monospace, monospace">Solo enteros pequeños: cero coma flotante</text>
+              </svg>
+              <p class="concept-caption">Cada nivel agrega un índice entero de hijo. Cambiar un número mueve la selección a otra rama sin recalcular geometría.</p>
+            </div>
+
+            <div class="concept-card">
+              <p class="concept-card-title">3B · Alias múltiples en bordes solapados</p>
+              <svg class="concept-svg" viewBox="0 0 320 138" role="img" aria-label="Dos metateselas solapadas compartiendo la misma tesela de borde">
+                <polygon points="28,24 172,24 190,69 172,114 28,114" fill="rgba(255,46,196,0.08)" stroke="#ff2ec4" stroke-width="1.6"/>
+                <polygon points="148,24 292,24 292,114 148,114 130,69" fill="rgba(0,229,255,0.08)" stroke="#00e5ff" stroke-width="1.6" stroke-dasharray="5 3"/>
+                <rect x="142" y="48" width="36" height="42" rx="4" fill="rgba(251,191,36,0.22)" stroke="#fbbf24" stroke-width="1.8"/>
+                <text x="160" y="73" text-anchor="middle" fill="#fef08a" font-size="10.5" font-weight="700" font-family="ui-monospace, monospace">H₀</text>
+                <text x="42" y="42" fill="#f9a8d4" font-size="10" font-family="ui-monospace, monospace">Padre A (Niv.1)</text>
+                <text x="206" y="42" fill="#67e8f9" font-size="10" font-family="ui-monospace, monospace">Padre B (Niv.1)</text>
+                <text x="160" y="130" text-anchor="middle" fill="#fde68a" font-size="10" font-family="ui-monospace, monospace">Misma tesela física = 2 rutas válidas</text>
+              </svg>
+              <p class="concept-caption">En <code>13/7/11/11</code>, un hijo de borde pertenece tanto al padre A (núcleo) como al padre B (solape).</p>
+            </div>
+          </aside>
         </div>
 
         <div class="lab-container" id="lab-ch3"></div>
@@ -168,26 +313,58 @@
 
       <!-- CAPÍTULO 4 -->
       <section class="chapter" id="cap-4">
-        <div class="chapter-header">
-          <div class="chapter-kicker">Capítulo 4</div>
-          <h2>Algoritmo 1: Expansión recursiva desde raíz aleatoria</h2>
-        </div>
+        <div class="chapter-intro-grid">
+          <div class="chapter-text">
+            <div class="chapter-header">
+              <div class="chapter-kicker">Capítulo 4</div>
+              <h2>Algoritmo 1: Expansión recursiva desde raíz aleatoria</h2>
+            </div>
 
-        <div class="prose">
-          <p>
-            El primer algoritmo que analiza Tatham mantiene la estructura jerárquica de arriba hacia abajo, pero evita la explosión exponencial mediante <strong>poda espacial</strong>:
-          </p>
-          <ol>
-            <li>Elegir una semilla pseudoaleatoria, un nivel raíz <code>K</code> suficientemente grande y una ventana objetivo aleatoria en el interior del parche.</li>
-            <li>En cada nodo de la recursión, comparar el círculo acotante de la metatesela (sumando el margen máximo de protrusión de sus hojas borde) contra el rectángulo del <em>viewport</em>.</li>
-            <li>Si la metatesela cae completamente fuera de la ventana, <strong>podar toda la rama de un golpe</strong> sin visitar ninguno de sus miles de descendientes; en caso contrario, descender hasta las hojas <em>The Hat</em>.</li>
-          </ol>
-        </div>
+            <div class="prose">
+              <p>
+                El primer algoritmo que analiza Tatham mantiene la estructura jerárquica de arriba hacia abajo, pero evita la explosión exponencial mediante <strong>poda espacial</strong>:
+              </p>
+              <ol>
+                <li>Elegir una semilla pseudoaleatoria, un nivel raíz <code>K</code> suficientemente grande y una ventana objetivo aleatoria en el interior del parche.</li>
+                <li>En cada nodo de la recursión, comparar el círculo acotante de la metatesela (sumando el margen máximo de protrusión de sus hojas borde) contra el rectángulo del <em>viewport</em>.</li>
+                <li>Si la metatesela cae completamente fuera de la ventana, <strong>podar toda la rama de un golpe</strong> sin visitar ninguno de sus miles de descendientes; en caso contrario, descender hasta las hojas <em>The Hat</em>.</li>
+              </ol>
+            </div>
 
-        <div class="callout callout-warn">
-          <span class="callout-title">¿Por qué no basta el Algoritmo 1 para The Hat?</span>
-          Tatham señala dos debilidades prácticas de este enfoque: primero, exige fijar de antemano el nivel máximo <code>K</code> (si el usuario hace <em>pan</em> más allá del borde de la raíz, la aventura termina); segundo, las metateselas de <em>The Hat</em> presentan formas alargadas y protrusiones asimétricas cerca del contorno, por lo que muestrear una ventana uniforme requiere evitar los bordes distorsionados.
-          <button type="button" class="inline-action" data-cmd="ch4-border">Probar ventana cerca del borde</button>
+            <div class="callout callout-warn">
+              <span class="callout-title">¿Por qué no basta el Algoritmo 1 para The Hat?</span>
+              Tatham señala dos debilidades prácticas de este enfoque: primero, exige fijar de antemano el nivel máximo <code>K</code> (si el usuario hace <em>pan</em> más allá del borde de la raíz, la aventura termina); segundo, las metateselas de <em>The Hat</em> presentan formas alargadas y protrusiones asimétricas cerca del contorno, por lo que muestrear una ventana uniforme requiere evitar los bordes distorsionados.
+              <button type="button" class="inline-action" data-cmd="ch4-border">Probar ventana cerca del borde</button>
+            </div>
+          </div>
+
+          <aside class="concept-panel" aria-label="Ilustraciones conceptuales del Capítulo 4">
+            <div class="concept-card">
+              <p class="concept-card-title">4A · Poda por círculo acotante + protrusión</p>
+              <svg class="concept-svg" viewBox="0 0 320 154" role="img" aria-label="Círculos acotantes de poda espacial frente al viewport">
+                <circle cx="88" cy="78" r="52" fill="rgba(248,113,113,0.1)" stroke="#f87171" stroke-width="1.6" stroke-dasharray="5 4"/>
+                <polygon points="62,56 112,56 124,78 102,102 68,102 52,78" fill="none" stroke="rgba(248,113,113,0.7)" stroke-width="1.3"/>
+                <text x="88" y="82" text-anchor="middle" fill="#fca5a5" font-size="10" font-weight="700" font-family="ui-monospace, monospace">PODADO</text>
+
+                <circle cx="218" cy="78" r="56" fill="rgba(52,211,153,0.08)" stroke="#34d399" stroke-width="1.6" stroke-dasharray="4 3"/>
+                <rect x="182" y="48" width="76" height="58" rx="4" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="2"/>
+                <text x="220" y="81" text-anchor="middle" fill="#e0f2fe" font-size="10.5" font-weight="700" font-family="system-ui, sans-serif">Viewport</text>
+                <text x="218" y="144" text-anchor="middle" fill="#6ee7b7" font-size="9.5" font-family="ui-monospace, monospace">Intersecta → se expande</text>
+              </svg>
+              <p class="concept-caption">El radio incluye las puntas de Hats que sobresalen del polígono padre para no podar nunca una tesela visible.</p>
+            </div>
+
+            <div class="concept-card">
+              <p class="concept-card-title">4B · Límite de la raíz fija K</p>
+              <svg class="concept-svg" viewBox="0 0 320 124" role="img" aria-label="Ventana cerca del borde de la raíz K">
+                <polygon points="56,18 232,18 264,62 214,108 76,108 38,62" fill="rgba(148,163,184,0.09)" stroke="#94a3b8" stroke-width="1.5"/>
+                <rect x="196" y="42" width="84" height="46" rx="4" fill="rgba(251,191,36,0.16)" stroke="#fbbf24" stroke-width="1.8" stroke-dasharray="5 3"/>
+                <text x="128" y="66" text-anchor="middle" fill="#cbd5e1" font-size="10.5" font-family="ui-monospace, monospace">Raíz K finita</text>
+                <text x="256" y="106" text-anchor="middle" fill="#fde68a" font-size="9.5" font-family="ui-monospace, monospace">¡Fuera de raíz!</text>
+              </svg>
+              <p class="concept-caption">Si el usuario se desplaza más allá del contorno de nivel <code>K</code>, el Algoritmo 1 no puede continuar sin reiniciar.</p>
+            </div>
+          </aside>
         </div>
 
         <div class="lab-container" id="lab-ch4"></div>
@@ -195,65 +372,237 @@
 
       <!-- CAPÍTULO 5 -->
       <section class="chapter" id="cap-5">
-        <div class="chapter-header">
-          <div class="chapter-kicker">Capítulo 5</div>
-          <h2>Algoritmo 2: «Inventándolo sobre la marcha» (<em>Making it up as you go along</em>)</h2>
-        </div>
+        <div class="chapter-intro-grid">
+          <div class="chapter-text">
+            <div class="chapter-header">
+              <div class="chapter-kicker">Capítulo 5</div>
+              <h2>Algoritmo 2: «Inventándolo sobre la marcha» (<em>Making it up as you go along</em>)</h2>
+            </div>
 
-        <div class="prose">
-          <p>
-            Para liberarse de fijar un nivel raíz de antemano y evitar por completo la geometría flotante al buscar vecinos, Tatham invierte el problema:
-            en lugar de bajar desde una raíz gigante, empezamos desde <strong>una única tesela The Hat</strong> y caminamos de arista en arista usando dos tablas finitas precalculadas sobre las 8 cometas:
-          </p>
-          <ul>
-            <li>
-              <strong><code>kitemap</code> (nivel 1):</strong> Dada una metatesela solapada de orden 1 (<code>H₁, T₁, P₁</code> o <code>F₁</code>), indica directamente a qué <code>(m0Idx, hatIdx, kiteIdx)</code> llegamos al cruzar cualquier arista <code>0..3</code> de una cometa, o responde <code>OUTSIDE</code> si salimos por el borde del mapa local.
-            </li>
-            <li>
-              <strong><code>metamap</code> (nivel 2):</strong> Cuando un paso cae fuera del <code>kitemap</code> actual, esta tabla reescribe un par adyacente <code>(slot_{lv}, slot_{lv-1})</code> de la coordenada hacia otra metatesela solapada equivalente ubicada más hacia el interior, donde el paso sí esté cubierto.
-            </li>
-            <li>
-              <strong>Inventar ancestros perezosamente al vuelo:</strong> Si la búsqueda sube buscando reescrituras hasta superar la cima conocida de la jerarquía (<code>sharedRoot</code>), el algoritmo consulta el diccionario de padres válidos ponderados por sus frecuencias asintóticas estacionarias (<code>H: 33,3% · F: 38,2% · P: 23,6% · T: 4,9%</code>), <strong>elige al azar un nuevo padre consistente</strong> y continúa como si siempre hubiera existido.
-              <button type="button" class="inline-action" data-cmd="ch5-invent-parent">Expandir primer anillo e inventar ancestros</button>
-            </li>
-          </ul>
-        </div>
+            <div class="prose">
+              <p>
+                Para liberarse de fijar un nivel raíz de antemano y evitar por completo la geometría flotante al buscar vecinos, Tatham invierte el problema:
+                en lugar de bajar desde una raíz gigante, empezamos desde <strong>una única tesela The Hat</strong> y caminamos de arista en arista usando dos tablas finitas precalculadas sobre las 8 cometas:
+              </p>
+              <ul>
+                <li>
+                  <strong><code>kitemap</code> (nivel 1):</strong> Dada una metatesela solapada de orden 1 (<code>H₁, T₁, P₁</code> o <code>F₁</code>), indica directamente a qué <code>(m0Idx, hatIdx, kiteIdx)</code> llegamos al cruzar cualquier arista <code>0..3</code> de una cometa, o responde <code>OUTSIDE</code> si salimos por el borde del mapa local.
+                </li>
+                <li>
+                  <strong><code>metamap</code> (nivel 2):</strong> Cuando un paso cae fuera del <code>kitemap</code> actual, esta tabla reescribe un par adyacente <code>(slot_{lv}, slot_{lv-1})</code> de la coordenada hacia otra metatesela solapada equivalente ubicada más hacia el interior, donde el paso sí esté cubierto.
+                </li>
+                <li>
+                  <strong>Inventar ancestros perezosamente al vuelo:</strong> Si la búsqueda sube buscando reescrituras hasta superar la cima conocida de la jerarquía (<code>sharedRoot</code>), el algoritmo consulta el diccionario de padres válidos ponderados por sus frecuencias asintóticas estacionarias (<code>H: 33,3% · F: 38,2% · P: 23,6% · T: 4,9%</code>), <strong>elige al azar un nuevo padre consistente</strong> y continúa como si siempre hubiera existido.
+                  <button type="button" class="inline-action" data-cmd="ch5-invent-parent">Expandir primer anillo e inventar ancestros</button>
+                </li>
+              </ul>
+            </div>
 
-        <div class="editorial-table-wrap">
-          <table class="editorial-table">
-            <thead>
-              <tr>
-                <th>Propiedad</th>
-                <th>Algoritmo 1 (Poda recursiva)</th>
-                <th>Algoritmo 2 (Combinatorio perezoso)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Punto de partida</td>
-                <td>Metatesela raíz de nivel fijo <code>K</code></td>
-                <td>Una sola tesela <em>The Hat</em> en el origen</td>
-              </tr>
-              <tr>
-                <td>Exploración infinita (<em>pan</em>)</td>
-                <td>Limitada por el tamaño de la raíz</td>
-                <td>Ilimitada: inventa niveles <code>K+1, K+2...</code> bajo demanda</td>
-              </tr>
-              <tr>
-                <td>Búsqueda de vecinos</td>
-                <td>Descenso espacial por árbol y geometría</td>
-                <td>Reescritura discreta pura (<code>kitemap</code> + <code>metamap</code>)</td>
-              </tr>
-              <tr>
-                <td>Consistencia en ciclos cerrados</td>
-                <td>Garantizada por árbol único</td>
-                <td>Garantizada por compartir la misma <code>SharedRoot</code> global</td>
-              </tr>
-            </tbody>
-          </table>
+            <div class="editorial-table-wrap">
+              <table class="editorial-table">
+                <thead>
+                  <tr>
+                    <th>Propiedad</th>
+                    <th>Algoritmo 1 (Poda recursiva)</th>
+                    <th>Algoritmo 2 (Combinatorio perezoso)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Punto de partida</td>
+                    <td>Metatesela raíz de nivel fijo <code>K</code></td>
+                    <td>Una sola tesela <em>The Hat</em> en el origen</td>
+                  </tr>
+                  <tr>
+                    <td>Exploración infinita (<em>pan</em>)</td>
+                    <td>Limitada por el tamaño de la raíz</td>
+                    <td>Ilimitada: inventa niveles <code>K+1, K+2...</code> bajo demanda</td>
+                  </tr>
+                  <tr>
+                    <td>Búsqueda de vecinos</td>
+                    <td>Descenso espacial por árbol y geometría</td>
+                    <td>Reescritura discreta pura (<code>kitemap</code> + <code>metamap</code>)</td>
+                  </tr>
+                  <tr>
+                    <td>Consistencia en ciclos cerrados</td>
+                    <td>Garantizada por árbol único</td>
+                    <td>Garantizada por compartir la misma <code>SharedRoot</code> global</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <aside class="concept-panel" aria-label="Ilustraciones conceptuales del Capítulo 5">
+            <div class="concept-card">
+              <p class="concept-card-title">5A · Paso por kitemap y reescritura metamap</p>
+              <svg class="concept-svg" viewBox="0 0 320 150" role="img" aria-label="Flujo de kitemap y metamap al cruzar una arista">
+                <rect x="14" y="18" width="96" height="34" rx="6" fill="rgba(56,189,248,0.14)" stroke="#38bdf8" stroke-width="1.4"/>
+                <text x="62" y="39" text-anchor="middle" fill="#e0f2fe" font-size="10.5" font-family="ui-monospace, monospace">kitemap[M₁]</text>
+
+                <line x1="110" y1="35" x2="156" y2="35" stroke="#34d399" stroke-width="1.8"/>
+                <rect x="156" y="18" width="146" height="34" rx="6" fill="rgba(52,211,153,0.14)" stroke="#34d399" stroke-width="1.4"/>
+                <text x="229" y="39" text-anchor="middle" fill="#6ee7b7" font-size="10.5" font-family="ui-monospace, monospace">HIT → vecino directo</text>
+
+                <path d="M 62 52 L 62 94 L 96 94" fill="none" stroke="#fbbf24" stroke-width="1.6"/>
+                <text x="20" y="79" fill="#fde68a" font-size="9.5" font-family="ui-monospace, monospace">OUTSIDE</text>
+                <rect x="96" y="76" width="206" height="36" rx="6" fill="rgba(251,191,36,0.14)" stroke="#fbbf24" stroke-width="1.4"/>
+                <text x="199" y="98" text-anchor="middle" fill="#fef08a" font-size="10.5" font-family="ui-monospace, monospace">metamap: reescribe par interior</text>
+                <path d="M 199 112 L 199 130 L 45 130 L 45 52" fill="none" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4 3"/>
+                <text x="122" y="142" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-family="ui-monospace, monospace">reintenta kitemap con nuevo alias</text>
+              </svg>
+              <p class="concept-caption">Si el cruce cae fuera del mapa local <code>M₁</code>, <code>metamap</code> cambia el alias hacia una supertesela que sí cubre el paso.</p>
+            </div>
+
+            <div class="concept-card">
+              <p class="concept-card-title">5B · Invención perezosa de sharedRoot</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Creación perezosa de padres superiores en sharedRoot">
+                <rect x="20" y="96" width="64" height="28" rx="6" fill="rgba(148,163,184,0.18)" stroke="#94a3b8" stroke-width="1.4"/>
+                <text x="52" y="114" text-anchor="middle" fill="#f8fafc" font-size="11" font-family="ui-monospace, monospace">H₀</text>
+                <line x1="84" y1="110" x2="112" y2="86" stroke="#38bdf8" stroke-width="1.6"/>
+                <rect x="112" y="64" width="84" height="28" rx="6" fill="rgba(255,46,196,0.14)" stroke="#ff2ec4" stroke-width="1.4"/>
+                <text x="154" y="82" text-anchor="middle" fill="#fbcfe8" font-size="10.5" font-family="ui-monospace, monospace">F₁ (38,2%)</text>
+                <line x1="196" y1="78" x2="220" y2="50" stroke="#fbbf24" stroke-width="1.8" stroke-dasharray="4 3"/>
+                <rect x="210" y="20" width="92" height="30" rx="6" fill="rgba(251,191,36,0.18)" stroke="#fbbf24" stroke-width="1.7"/>
+                <text x="256" y="39" text-anchor="middle" fill="#fef08a" font-size="10.5" font-weight="700" font-family="ui-monospace, monospace">+ H₂ (33,3%)</text>
+                <text x="20" y="38" fill="#fde68a" font-size="10" font-family="ui-monospace, monospace">Solo si hace falta</text>
+              </svg>
+              <p class="concept-caption">Al superar la cima actual, se sortea un padre consistente según las frecuencias estacionarias y se fija para todo el plano.</p>
+            </div>
+          </aside>
         </div>
 
         <div class="lab-container" id="lab-ch5"></div>
+      </section>
+
+      <!-- CAPÍTULO 6 -->
+      <section class="chapter" id="cap-6">
+        <div class="chapter-header">
+          <span class="chapter-kicker">Capítulo 06 · Apéndice de «Combinatorial coordinates for the Spectre»</span>
+          <h2>Coloración sistemática en 4 colores para The Hat</h2>
+        </div>
+
+        <div class="chapter-intro-grid">
+          <div class="prose">
+            <p>
+              El artículo de Simon Tatham sobre el <strong>Spectre</strong> trata casi por completo sobre esa tesela quiral,
+              pero cierra con un apéndice dedicado también a <strong>The Hat</strong>: cómo construir una
+              <strong>4-coloración propia</strong> (sin vecinos del mismo color) de forma local, sin retroceso global ni búsqueda exponencial.
+            </p>
+            <p>
+              El truco parte de un hecho topológico notable: si tomas cada <strong>antitesela reflejada</strong>
+              (exactamente el sombrero de índice <code>3</code> dentro de cada metatesela <code>H</code>) y la fusionas con su vecina de índice <code>2</code>,
+              el grafo restante es topológicamente equivalente a una <strong>red regular de hexágonos</strong>.
+            </p>
+            <p>
+              Como todo teselado hexagonal regular admite una <strong>3-coloración única</strong> (salvo permutar los 3 colores),
+              basta asignar un cuarto color especial (azul) a todas las antiteselas <code>H[3]</code> y 3-colorear el resto.
+              Ningún par fusionado toca jamás a otro, así que el resultado es siempre válido y sin conflictos.
+            </p>
+          </div>
+
+          <aside class="concept-panel" aria-label="Ilustraciones de 4-coloración">
+            <div class="concept-card">
+              <p class="concept-card-title">6A · Fusión H[3] ↔ H[2] → Red Hexagonal</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Fusión de antitesela H[3] con H[2] para obtener topología hexagonal">
+                <polygon points="48,38 78,24 102,48 92,82 54,88 34,62" fill="rgba(37,99,235,0.28)" stroke="#60a5fa" stroke-width="1.6"/>
+                <text x="68" y="60" text-anchor="middle" fill="#bfdbfe" font-size="10.5" font-weight="700" font-family="ui-monospace, monospace">H[3] azul</text>
+                <polygon points="102,48 134,36 158,62 142,96 106,96 92,82" fill="rgba(245,158,11,0.22)" stroke="#fbbf24" stroke-width="1.5"/>
+                <text x="125" y="70" text-anchor="middle" fill="#fde68a" font-size="10.5" font-family="ui-monospace, monospace">H[2]</text>
+                <line x1="76" y1="58" x2="114" y2="66" stroke="#fef08a" stroke-width="2" stroke-dasharray="4 3"/>
+                <text x="192" y="68" text-anchor="middle" fill="#e2e8f0" font-size="15">⇒</text>
+                <polygon points="248,28 282,46 282,84 248,102 214,84 214,46" fill="rgba(16,185,129,0.18)" stroke="#34d399" stroke-width="1.6"/>
+                <text x="248" y="68" text-anchor="middle" fill="#a7f3d0" font-size="10" font-family="ui-monospace, monospace">Grado 6 (Hex)</text>
+              </svg>
+              <p class="concept-caption">Al fusionar cada antitesela reflejada <code>H[3]</code> con <code>H[2]</code>, cada vértice del cociente tiene exactamente 6 vecinos.</p>
+            </div>
+
+            <div class="concept-card">
+              <p class="concept-card-title">6B · 3 colores en hexágonos + 1 especial</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Tres colores base más el cuarto color azul para antiteselas">
+                <circle cx="62" cy="54" r="20" fill="#f59e0b"/><text x="62" y="58" text-anchor="middle" fill="#0b0d12" font-size="11" font-weight="700">A</text>
+                <circle cx="122" cy="54" r="20" fill="#10b981"/><text x="122" y="58" text-anchor="middle" fill="#0b0d12" font-size="11" font-weight="700">B</text>
+                <circle cx="92" cy="100" r="20" fill="#ec4899"/><text x="92" y="104" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">C</text>
+                <line x1="82" y1="54" x2="102" y2="54" stroke="#94a3b8" stroke-width="1.5"/>
+                <line x1="72" y1="71" x2="82" y2="83" stroke="#94a3b8" stroke-width="1.5"/>
+                <line x1="112" y1="71" x2="102" y2="83" stroke="#94a3b8" stroke-width="1.5"/>
+                <rect x="176" y="34" width="124" height="66" rx="8" fill="rgba(37,99,235,0.18)" stroke="#60a5fa" stroke-width="1.5"/>
+                <text x="238" y="60" text-anchor="middle" fill="#bfdbfe" font-size="11" font-weight="700">Color 4: Azul</text>
+                <text x="238" y="80" text-anchor="middle" fill="#93c5fd" font-size="10" font-family="ui-monospace, monospace">Solo antiteselas</text>
+              </svg>
+              <p class="concept-caption">Al pasar de un kitemap a otro, cualquier par adyacente no azul fija al instante la permutación de {A, B, C}.</p>
+            </div>
+          </aside>
+        </div>
+
+        <div class="lab-container" id="lab-ch6"></div>
+      </section>
+
+      <!-- CAPÍTULO 7 -->
+      <section class="chapter" id="cap-7">
+        <div class="chapter-header">
+          <span class="chapter-kicker">Capítulo 07 · Beyond the wall (aperiodic-transducers)</span>
+          <h2>Muros infinitos, transductores finitos y la ambigüedad de The Hat</h2>
+        </div>
+
+        <div class="chapter-intro-grid">
+          <div class="prose">
+            <p>
+              ¿Qué ocurre si alimentas al Algoritmo 2 sin aleatoriedad, eligiendo siempre el mismo hijo superior?
+              Tatham descubrió por accidente (un desbordamiento de pila) que esa semilla constante traza una
+              <strong>frontera de supertesela infinitamente alta</strong> —un <em>muro infinito</em> que la recursión no puede cruzar jamás.
+            </p>
+            <p>
+              La solución elegante viene de la teoría de lenguajes regulares: convertir el <strong>reconocedor de adyacencia</strong>
+              (que lee pares intercalados <code>(x_i, y_i)</code>) en un <strong>transductor finito determinista (FST)</strong>.
+              Cada estado determinista agrupa pares <code>(estado_NFA, salida_pendiente)</code> y emite el
+              <strong>prefijo común más largo</strong> apenas todas las rutas futuras coinciden.
+              Así, una secuencia eventualmente periódica <code>(s, r)</code> cruza muros infinitos detectando ciclos en tiempo finito.
+            </p>
+            <p>
+              Sin embargo, al aplicar esta técnica al sistema <strong>HTPF</strong> no solapado de The Hat, la determinización
+              <strong>diverge</strong>: la frontera infinita <code>(hat, 11), (F, 0), (F, 5)^∞</code> admite <strong>dos vecinos distintos</strong>
+              —<code>(H, 7)^∞</code> y <code>(H, 8)^∞</code>— que coinciden en casi todo el plano y difieren solo a lo largo de un sendero
+              autosimilar de metateselas <code>H, T, P</code> (por la casi-simetría de rotación a 120° de <code>H</code>).
+              El sistema alternativo de <strong>10 hexágonos</strong> (Ping y Klee) sí logra determinizar el transductor,
+              garantizando un vecino único <em>localmente plausible</em> y permitiendo generar los 3 teselados simétricos del sombrero.
+            </p>
+          </div>
+
+          <aside class="concept-panel" aria-label="Ilustraciones de transductores y ambigüedad HTPF">
+            <div class="concept-card">
+              <p class="concept-card-title">7A · Determinización con salida pendiente</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Determinización de transductor con extracción de prefijo común">
+                <rect x="14" y="44" width="96" height="44" rx="7" fill="rgba(56,189,248,0.14)" stroke="#38bdf8" stroke-width="1.4"/>
+                <text x="62" y="63" text-anchor="middle" fill="#e0f2fe" font-size="9.5" font-family="ui-monospace, monospace">{(1,"x"),(2,"y")}</text>
+                <text x="62" y="79" text-anchor="middle" fill="#94a3b8" font-size="8.5" font-family="ui-monospace, monospace">sin prefijo común</text>
+                <line x1="110" y1="66" x2="178" y2="66" stroke="#fbbf24" stroke-width="1.6"/>
+                <text x="144" y="56" text-anchor="middle" fill="#fde68a" font-size="9.5" font-family="ui-monospace, monospace">b / emite "x"</text>
+                <rect x="178" y="44" width="128" height="44" rx="7" fill="rgba(16,185,129,0.14)" stroke="#34d399" stroke-width="1.4"/>
+                <text x="242" y="63" text-anchor="middle" fill="#d1fae5" font-size="9.5" font-family="ui-monospace, monospace">{(3,"z"),(4,"w")}</text>
+                <text x="242" y="79" text-anchor="middle" fill="#6ee7b7" font-size="8.5" font-family="ui-monospace, monospace">pendiente recortado</text>
+              </svg>
+              <p class="concept-caption">Apenas todas las ramas comparten el primer símbolo pendiente (<code>"x"</code>), el DFA lo emite y conserva solo los sufijos.</p>
+            </div>
+
+            <div class="concept-card">
+              <p class="concept-card-title">7B · Bifurcación en el muro (F, 5)^∞</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Ambigüedad HTPF entre (H,7) y (H,8) al cruzar (F,5)">
+                <rect x="14" y="48" width="84" height="40" rx="6" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="1.5"/>
+                <text x="56" y="72" text-anchor="middle" fill="#e0f2fe" font-size="10.5" font-family="ui-monospace, monospace">(F, 5)^∞</text>
+                <line x1="98" y1="62" x2="182" y2="34" stroke="#f59e0b" stroke-width="1.6"/>
+                <line x1="98" y1="74" x2="182" y2="104" stroke="#ec4899" stroke-width="1.6"/>
+                <rect x="182" y="16" width="122" height="36" rx="6" fill="rgba(245,158,11,0.16)" stroke="#f59e0b" stroke-width="1.4"/>
+                <text x="243" y="38" text-anchor="middle" fill="#fde68a" font-size="10" font-family="ui-monospace, monospace">(hat,4), (H,0), (H,7)^∞</text>
+                <rect x="182" y="86" width="122" height="36" rx="6" fill="rgba(236,72,153,0.16)" stroke="#ec4899" stroke-width="1.4"/>
+                <text x="243" y="108" text-anchor="middle" fill="#fbcfe8" font-size="10" font-family="ui-monospace, monospace">(hat,0), (H,2), (H,8)^∞</text>
+              </svg>
+              <p class="concept-caption">Ambas ramas son válidas hasta el infinito: difieren en un sendero autosimilar H/T/P rotado 120°.</p>
+            </div>
+          </aside>
+        </div>
+
+        <div class="lab-container" id="lab-ch7"></div>
       </section>
     </main>
   </div>

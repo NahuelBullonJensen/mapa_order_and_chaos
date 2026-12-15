@@ -12,7 +12,9 @@ function run() {
     'algoritmo_1_expansion_recursiva/DOC_STE100_EN.md',
     'algoritmo_1_expansion_recursiva/DOC_STE100_ES.md',
     'algoritmo_2_coordenadas_combinatorias/DOC_STE100_EN.md',
-    'algoritmo_2_coordenadas_combinatorias/DOC_STE100_ES.md'
+    'algoritmo_2_coordenadas_combinatorias/DOC_STE100_ES.md',
+    'algoritmo_3_transductores_y_cuatro_colores/DOC_STE100_EN.md',
+    'algoritmo_3_transductores_y_cuatro_colores/DOC_STE100_ES.md'
   ];
 
   for (const rel of docs) {

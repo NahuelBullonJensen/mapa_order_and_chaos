@@ -33,9 +33,11 @@
       '    <div class="btn-group">',
       '      <label class="toggle-chip"><input type="checkbox" data-exact-ghost checked /> Superponer red exacta Z[ω]</label>',
       '      <label class="toggle-chip"><input type="checkbox" data-show-hex /> Grilla Hex</label>',
+      '      <button type="button" class="btn btn-sm" data-action="toggle-chirality" title="Diferenciar Teselas normales vs Antiteselas reflejadas">Teselas vs Antiteselas</button>',
       '      <button type="button" class="btn btn-sm" data-preset="10">Float16 / Baja (10 bits)</button>',
       '      <button type="button" class="btn btn-sm" data-preset="24">Float32 (24 bits)</button>',
       '      <button type="button" class="btn btn-sm" data-preset="53">Double / Exacto (53 bits)</button>',
+      '      <button type="button" class="btn btn-sm" data-action="center-cam" title="Recentrar vista">⌖ Centrar</button>',
       '    </div>',
       '  </div>',
       '  <div class="lab-grid">',
@@ -65,10 +67,12 @@
     const metricsBox = container.querySelector('[data-metrics]');
     const wasteLabel = container.querySelector('[data-waste-label]');
     const wasteUsed = container.querySelector('[data-waste-used]');
+    const chiralityBtn = container.querySelector('[data-action="toggle-chirality"]');
 
     let demo = null;
     let showExactGhost = true;
     let showHex = false;
+    let colorMode = 'htpf';
 
     const viewport = renderer.createViewport(canvas, {
       onRender: function () {
@@ -83,7 +87,7 @@
           viewport.drawHat(h.floatPoly, {
             kind: h.kind,
             isReflected: h.isReflected,
-            colorMode: 'htpf',
+            colorMode: colorMode,
             alpha: alpha,
             lineWidth: h.insideViewport ? 1.4 : 0.8
           });
@@ -110,6 +114,7 @@
     });
 
     function recompute(fitCam) {
+      const prevCenter = demo ? demo.rootCenter : null;
       const bits = parseInt(bitsSlider.value, 10) || 11;
       const level = parseInt(levelSelect.value, 10) || 2;
       bitsLabel.textContent = bits + ' bits';
@@ -135,12 +140,16 @@
       if (fitCam) {
         viewport.fitWorldRect(demo.rootBounds, 0.88);
       } else {
+        if (prevCenter) {
+          viewport.camera.x += demo.rootCenter.x - prevCenter.x;
+          viewport.camera.y += demo.rootCenter.y - prevCenter.y;
+        }
         viewport.requestRender();
       }
     }
 
     bitsSlider.addEventListener('input', function () { recompute(false); });
-    levelSelect.addEventListener('change', function () { recompute(true); });
+    levelSelect.addEventListener('change', function () { recompute(false); });
     ghostToggle.addEventListener('change', function () {
       showExactGhost = ghostToggle.checked;
       viewport.requestRender();
@@ -150,10 +159,22 @@
       viewport.requestRender();
     });
     container.addEventListener('click', function (evt) {
-      const btn = evt.target.closest('[data-preset]');
-      if (!btn) return;
-      bitsSlider.value = btn.getAttribute('data-preset');
-      recompute(false);
+      const presetBtn = evt.target.closest('[data-preset]');
+      if (presetBtn) {
+        bitsSlider.value = presetBtn.getAttribute('data-preset');
+        recompute(false);
+        return;
+      }
+      const actBtn = evt.target.closest('[data-action]');
+      if (!actBtn) return;
+      const action = actBtn.getAttribute('data-action');
+      if (action === 'toggle-chirality') {
+        colorMode = colorMode === 'chirality' ? 'htpf' : 'chirality';
+        if (chiralityBtn) chiralityBtn.classList.toggle('active', colorMode === 'chirality');
+        viewport.requestRender();
+      } else if (action === 'center-cam' && demo) {
+        viewport.fitWorldRect(demo.rootBounds, 0.88);
+      }
     });
 
     recompute(true);
@@ -189,6 +210,8 @@
       '      <label class="toggle-chip"><input type="checkbox" data-border-mode /> Ventana en borde</label>',
       '      <label class="toggle-chip"><input type="checkbox" data-layer="hex" /> Grilla Hex</label>',
       '      <label class="toggle-chip"><input type="checkbox" data-layer="kites" /> Grilla Cometas</label>',
+      '      <button type="button" class="btn btn-sm" data-action="toggle-chirality" title="Diferenciar Teselas normales vs Antiteselas reflejadas">Teselas vs Antiteselas</button>',
+      '      <button type="button" class="btn btn-sm" data-action="center-cam" title="Recentrar vista">⌖ Centrar</button>',
       '    </div>',
       '  </div>',
       '  <div class="algo1-split">',
@@ -216,12 +239,14 @@
     const autoBtn = container.querySelector('[data-action="auto"]');
     const levelSelect = container.querySelector('[data-root-level]');
     const borderToggle = container.querySelector('[data-border-mode]');
+    const chiralityBtn = container.querySelector('[data-action="toggle-chirality"]');
 
     let seed = 202604;
     let session = null;
     let autoTimer = null;
     let showHex = false;
     let showKites = false;
+    let colorMode = 'htpf';
 
     const viewport = renderer.createViewport(canvas, {
       onRender: function () {
@@ -281,7 +306,7 @@
             viewport.drawHat(lf.poly, {
               kind: lf.kind,
               isReflected: lf.isReflected,
-              colorMode: 'htpf',
+              colorMode: colorMode,
               stroke: lf.id === activeId ? '#ffffff' : undefined,
               lineWidth: lf.id === activeId ? 2.4 : 1.15
             });
@@ -406,7 +431,18 @@
       autoBtn.classList.remove('active');
     }
 
-    function initSession() {
+    function fitSessionCamera() {
+      if (!session) return;
+      const r = session.rootDef;
+      viewport.fitWorldRect({
+        minX: r.center.x - r.boundRadius,
+        maxX: r.center.x + r.boundRadius,
+        minY: r.center.y - r.boundRadius,
+        maxY: r.center.y + r.boundRadius
+      }, 0.88);
+    }
+
+    function initSession(fitCam) {
       stopAuto();
       const lv = parseInt(levelSelect.value, 10) || 2;
       session = algo1.createRecursiveSession({
@@ -416,13 +452,7 @@
       });
       // Avanzar el primer paso automáticamente para mostrar la raíz activa
       session.step();
-      const r = session.rootDef;
-      viewport.fitWorldRect({
-        minX: r.center.x - r.boundRadius,
-        maxX: r.center.x + r.boundRadius,
-        minY: r.center.y - r.boundRadius,
-        maxY: r.center.y + r.boundRadius
-      }, 0.88);
+      if (fitCam) fitSessionCamera();
       refreshUI();
     }
 
@@ -466,13 +496,19 @@
         refreshUI();
       } else if (action === 'new-seed') {
         seed = (seed * 1664525 + 1013904223) >>> 0;
-        initSession();
+        initSession(false);
+      } else if (action === 'toggle-chirality') {
+        colorMode = colorMode === 'chirality' ? 'htpf' : 'chirality';
+        if (chiralityBtn) chiralityBtn.classList.toggle('active', colorMode === 'chirality');
+        viewport.requestRender();
+      } else if (action === 'center-cam') {
+        fitSessionCamera();
       }
     });
 
     container.addEventListener('change', function (evt) {
       if (evt.target === levelSelect || evt.target === borderToggle) {
-        initSession();
+        initSession(false);
         return;
       }
       const layer = evt.target.getAttribute('data-layer');
@@ -481,7 +517,7 @@
       viewport.requestRender();
     });
 
-    initSession();
+    initSession(true);
     return {
       viewport,
       getSession: function () { return session; }

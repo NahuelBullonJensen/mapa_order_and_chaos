@@ -42,3 +42,8 @@ Este documento registra el desarrollo por fases de la aplicación interactiva ba
 
 ### Qué se agregó
 - Redacción de `DOC_STE100_EN.md` (inglés técnico simplificado ASD-STE100) y `DOC_STE100_ES.md` (español técnico controlado) en cada carpeta de módulo (`common/`, `algoritmo_1_expansion_recursiva/`, `algoritmo_2_coordenadas_combinatorias/`), con glosario cerrado, voz activa, presente simple/imperativo y control estricto de longitud por oración (`≤ 25` palabras descriptivas, `≤ 20` procedimentales).
+
+### Fase 2 · Extensión `aperiodic-spectre` (Apéndice Sombreros) y `aperiodic-transducers`
+- Verificación de `aperiodic-spectre/`: contenido principal sobre Spectre; incorporado su apéndice de **coloración sistemática en 4 colores para The Hat** (`H[3]` azul + fusión `H[3]↔H[2]` + 3-coloración hexagonal).
+- Nuevo módulo `algoritmo_3_transductores_y_cuatro_colores/` con especificaciones `DOC_STE100_EN.md` / `DOC_STE100_ES.md`, `transducer-engine.js`, `transducer-view.js` y pruebas en `tests/test-algo3.js`.
+- Capítulos interactivos 6 y 7 añadidos a `index.html` y `js/page-app.js` con paneles SVG derechos, preservación de zoom/centrado y botón `Teselas vs Antiteselas`.

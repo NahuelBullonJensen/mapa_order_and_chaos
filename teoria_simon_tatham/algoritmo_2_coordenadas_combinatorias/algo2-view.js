@@ -38,6 +38,8 @@
       '      <label class="toggle-chip"><input type="checkbox" data-layer="meta" checked /> Mostrar todos los ancestros</label>',
       '      <label class="toggle-chip"><input type="checkbox" data-layer="kites" /> Grilla Cometas</label>',
       '      <label class="toggle-chip"><input type="checkbox" data-layer="hex" /> Grilla Hex</label>',
+      '      <button type="button" class="btn btn-sm" data-action="toggle-chirality" title="Diferenciar Teselas normales vs Antiteselas reflejadas">Teselas vs Antiteselas</button>',
+      '      <button type="button" class="btn btn-sm" data-action="center-cam" title="Recentrar vista">⌖ Centrar</button>',
       '    </div>',
       '  </div>',
       '  <div class="lab-grid">',
@@ -61,6 +63,7 @@
     const aliasBox = container.querySelector('[data-alias-box]');
     const kindSel = container.querySelector('[data-root-kind]');
     const levelSel = container.querySelector('[data-root-level]');
+    const chiralityBtn = container.querySelector('[data-action="toggle-chirality"]');
 
     let patch = null;
     let selectedTile = null;
@@ -68,6 +71,7 @@
     let showAncestors = true;
     let showKites = false;
     let showHex = false;
+    let colorMode = 'htpf';
     let adjustedNotice = '';
 
     const viewport = renderer.createViewport(canvas, {
@@ -85,7 +89,7 @@
           viewport.drawHat(t.xf, {
             kind: t.baseKind,
             isReflected: t.isReflected,
-            colorMode: 'htpf',
+            colorMode: colorMode,
             alpha: selectedTile ? (isSelected ? 1 : 0.68) : 0.92,
             stroke: isSelected ? '#ffffff' : isHovered ? '#38bdf8' : undefined,
             lineWidth: isSelected ? 3.0 : isHovered ? 2.1 : 1.0,
@@ -109,7 +113,7 @@
           viewport.drawHat(selectedTile.xf, {
             kind: selectedTile.baseKind,
             isReflected: selectedTile.isReflected,
-            colorMode: 'htpf',
+            colorMode: colorMode,
             stroke: '#ffffff',
             lineWidth: 3.0,
             showKites: true,
@@ -220,6 +224,18 @@
     }
 
     container.addEventListener('click', function (evt) {
+      const actBtn = evt.target.closest('[data-action]');
+      if (actBtn) {
+        const action = actBtn.getAttribute('data-action');
+        if (action === 'toggle-chirality') {
+          colorMode = colorMode === 'chirality' ? 'htpf' : 'chirality';
+          if (chiralityBtn) chiralityBtn.classList.toggle('active', colorMode === 'chirality');
+          viewport.requestRender();
+        } else if (action === 'center-cam' && patch) {
+          viewport.fitWorldRect(patch.rootBounds, 0.88);
+        }
+        return;
+      }
       const btn = evt.target.closest('[data-slot-delta]');
       if (!btn || !selectedTile) return;
       const pos = parseInt(btn.getAttribute('data-slot-pos'), 10);
@@ -235,7 +251,7 @@
 
     container.addEventListener('change', function (evt) {
       if (evt.target === kindSel || evt.target === levelSel) {
-        buildPatch(true);
+        buildPatch(false);
         return;
       }
       const layer = evt.target.getAttribute('data-layer');
@@ -282,6 +298,8 @@
       '      <label class="toggle-chip highlight-chip"><input type="checkbox" data-pan-fill /> Pan continuo infinito</label>',
       '      <label class="toggle-chip"><input type="checkbox" data-layer="kites" checked /> Cometas</label>',
       '      <label class="toggle-chip"><input type="checkbox" data-layer="hex" /> Grilla Hex</label>',
+      '      <button type="button" class="btn btn-sm" data-action="toggle-chirality" title="Diferenciar Teselas normales vs Antiteselas reflejadas">Teselas vs Antiteselas</button>',
+      '      <button type="button" class="btn btn-sm" data-action="center-cam" title="Recentrar vista">⌖ Centrar</button>',
       '    </div>',
       '  </div>',
       '  <div class="lab-grid">',
@@ -303,6 +321,7 @@
     const statsBox = container.querySelector('[data-walker-stats]');
     const traceBox = container.querySelector('[data-trace-box]');
     const panFillToggle = container.querySelector('[data-pan-fill]');
+    const chiralityBtn = container.querySelector('[data-action="toggle-chirality"]');
 
     let seed = 88081;
     let walker = null;
@@ -310,6 +329,7 @@
     let hoveredEdge = null;
     let showKites = true;
     let showHex = false;
+    let colorMode = 'htpf';
     let continuousPanFill = false;
 
     function refreshWalkerState() {
@@ -389,7 +409,7 @@
           viewport.drawHat(h.xf, {
             kind: h.baseKind,
             isReflected: h.isReflected,
-            colorMode: 'htpf',
+            colorMode: colorMode,
             showKites: showKites && walker.hats.length <= 160,
             showKiteIndices: walker.hats.length <= 3,
             stroke: isLatest ? '#ffffff' : undefined,
@@ -495,10 +515,16 @@
         refreshWalkerState();
         viewport.requestRender();
       } else if (action === 'reset') {
-        resetWalker(true);
+        resetWalker(false);
       } else if (action === 'new-seed') {
         seed = (seed * 1664525 + 1013904223) >>> 0;
-        resetWalker(true);
+        resetWalker(false);
+      } else if (action === 'toggle-chirality') {
+        colorMode = colorMode === 'chirality' ? 'htpf' : 'chirality';
+        if (chiralityBtn) chiralityBtn.classList.toggle('active', colorMode === 'chirality');
+        viewport.requestRender();
+      } else if (action === 'center-cam') {
+        viewport.fitWorldRect({ minX: -7, maxX: 9, minY: -7, maxY: 7 }, 0.85);
       }
     });
 

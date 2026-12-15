@@ -27,11 +27,13 @@
       '      <label class="toggle-chip"><input type="checkbox" data-layer="hex" checked /> Grilla Hex</label>',
       '      <label class="toggle-chip"><input type="checkbox" data-layer="kites" checked /> Grilla Cometas</label>',
       '      <label class="toggle-chip"><input type="checkbox" data-layer="meta" checked /> Grillas HTPF</label>',
+      '      <button type="button" class="btn btn-sm" data-action="toggle-chirality" title="Diferenciar Teselas normales vs Antiteselas reflejadas">Teselas vs Antiteselas</button>',
       '      <select class="select-sm" data-color-mode>',
       '        <option value="htpf">Colores HTPF</option>',
       '        <option value="chirality">Quiralidad (Normal / Reflejada)</option>',
       '        <option value="classic">Monocromo clásico</option>',
       '      </select>',
+      '      <button type="button" class="btn btn-sm" data-action="center-cam" title="Recentrar vista">⌖ Centrar</button>',
       '    </div>',
       '  </div>',
       '  <div class="lab-grid">',
@@ -51,6 +53,8 @@
     const hintEl = container.querySelector('[data-hint]');
     const anatomyPanel = container.querySelector('[data-panel="anatomy"]');
     const substPanel = container.querySelector('[data-panel="substitution"]');
+    const chiralityBtn = container.querySelector('[data-action="toggle-chirality"]');
+    const colorModeSelect = container.querySelector('[data-color-mode]');
 
     const state = {
       mode: 'anatomy',
@@ -455,7 +459,7 @@
       if (substBtn) {
         state.overlapMode = substBtn.getAttribute('data-subst-mode') === 'overlap';
         updateSidebars();
-        fitSubstitutionCamera();
+        viewport.requestRender();
         return;
       }
 
@@ -464,9 +468,15 @@
       const action = actBtn.getAttribute('data-action');
       if (action === 'toggle-refl') {
         state.reflectedHat = !state.reflectedHat;
-        fitAnatomyCamera();
       } else if (action === 'toggle-lengths') {
         state.showEdgeLengths = !state.showEdgeLengths;
+      } else if (action === 'toggle-chirality') {
+        state.colorMode = state.colorMode === 'chirality' ? 'htpf' : 'chirality';
+        if (colorModeSelect) colorModeSelect.value = state.colorMode;
+        if (chiralityBtn) chiralityBtn.classList.toggle('active', state.colorMode === 'chirality');
+      } else if (action === 'center-cam') {
+        if (state.mode === 'anatomy') fitAnatomyCamera();
+        else fitSubstitutionCamera();
       } else if (action === 'expand-all') {
         state.expandedNodes.clear();
         const rootNode = htpf.getDisjointLevel(state.rootLevel)[state.rootKind];
@@ -492,16 +502,15 @@
       if (layer === 'meta') state.showMeta = evt.target.checked;
       if (evt.target.hasAttribute('data-color-mode')) {
         state.colorMode = evt.target.value;
+        if (chiralityBtn) chiralityBtn.classList.toggle('active', state.colorMode === 'chirality');
       }
       if (evt.target.hasAttribute('data-root-kind')) {
         state.rootKind = evt.target.value;
         state.expandedNodes = new Set(['root']);
-        fitSubstitutionCamera();
       }
       if (evt.target.hasAttribute('data-root-level')) {
         state.rootLevel = parseInt(evt.target.value, 10) || 2;
         state.expandedNodes = new Set(['root']);
-        fitSubstitutionCamera();
       }
       updateSidebars();
       viewport.requestRender();
@@ -519,7 +528,7 @@
       setReflected: function (val) {
         state.reflectedHat = Boolean(val);
         updateSidebars();
-        fitAnatomyCamera();
+        viewport.requestRender();
       }
     };
   }

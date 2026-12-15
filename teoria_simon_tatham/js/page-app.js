@@ -10,13 +10,15 @@
       throw new Error('Falta inicializar el espacio de nombres window.TathamHat');
     }
 
-    // 1. Montar los 5 laboratorios desde sus módulos independientes
+    // 1. Montar los 7 laboratorios desde sus módulos independientes
     const labs = {
       ch1: null,
       ch2: null,
       ch3: null,
       ch4: null,
-      ch5: null
+      ch5: null,
+      ch6: null,
+      ch7: null
     };
 
     const el1 = document.getElementById('lab-ch1');
@@ -24,12 +26,16 @@
     const el3 = document.getElementById('lab-ch3');
     const el4 = document.getElementById('lab-ch4');
     const el5 = document.getElementById('lab-ch5');
+    const el6 = document.getElementById('lab-ch6');
+    const el7 = document.getElementById('lab-ch7');
 
     if (el1 && ns.algo1View) labs.ch1 = ns.algo1View.mountProblemComparator(el1);
     if (el2 && ns.anatomyView) labs.ch2 = ns.anatomyView.mountAnatomyExplorer(el2);
     if (el3 && ns.algo2View) labs.ch3 = ns.algo2View.mountCoordinateInspector(el3);
     if (el4 && ns.algo1View) labs.ch4 = ns.algo1View.mountAlgorithm1Simulator(el4);
     if (el5 && ns.algo2View) labs.ch5 = ns.algo2View.mountInfiniteWalker(el5);
+    if (el6 && ns.algo3View) labs.ch6 = ns.algo3View.mountFourColorLab(el6);
+    if (el7 && ns.algo3View) labs.ch7 = ns.algo3View.mountTransducerLab(el7);
 
     ns.mountedLabs = labs;
 
