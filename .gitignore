@@ -3,5 +3,5 @@ Thumbs.db
 *.log
 .vscode/
 .idea/
-server/hat-server
-server/hat-server.exe
+visualizador_the_hat/server/hat-server
+visualizador_the_hat/server/hat-server.exe
