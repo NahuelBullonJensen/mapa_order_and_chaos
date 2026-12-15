@@ -1,27 +1,58 @@
 # The Hat — Visualizador Interactivo de Teselado Aperiódico
 
-Aplicación web interactiva basada en [index.html](index.html) desarrollada con **WebGL2** (+ capa 2D superpuesta para textos), **Web Worker** con motor **WebAssembly (C++ vía Zig)** y respaldo automático en **JavaScript puro**, diseñada para explorar el teselado aperiódico de la monotesela **The Hat** (*"An aperiodic monotile"*, Smith, Myers, Kaplan y Goodman-Strauss, 2023).
+Aplicación web interactiva basada en [index.html](index.html) desarrollada con **WebGL2** (+ capa 2D superpuesta para textos), **Web Worker con TypedArrays**, motor **WebAssembly (C++ vía Zig)** en cliente y un backend opcional en **Go** para *streaming* espacial de **Vector Tiles** binarios, diseñada para explorar el teselado aperiódico de la monotesela **The Hat** (*"An aperiodic monotile"*, Smith, Myers, Kaplan y Goodman-Strauss, 2023).
 
-El proyecto se construye de manera iterativa, documentando cada cambio en este documento y en [CHANGELOG.md](CHANGELOG.md).
+El proyecto se construye de manera incremental a lo largo de iteraciones y 4 escalones de arquitectura documentados en este documento y en [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## Cómo usarlo
 
-Para activar el motor **WebAssembly (`wasm/hat_engine.wasm`)**, serví la carpeta del proyecto con cualquier servidor estático local (por ejemplo):
+La aplicación funciona tanto con un servidor Go para mapas masivos (**hasta Nivel 8 · 17.480.761 teselas**) como en modo 100% local en el navegador (**hasta Nivel 7 · 2.550.409 teselas**).
+
+### Opción 1 (Recomendada): Con servidor Go de Vector Tiles (Niveles 0–8, 17,48M+ teselas)
+
+Requiere **Go 1.22+** (usa únicamente la librería estándar, sin descargas ni dependencias externas):
+
+```bash
+cd server
+go run .
+```
+
+También podés especificar dirección o compilar el binario:
+
+```bash
+go run ./server -addr :8080 -root .
+# o compilar:
+cd server && go build -o hat-server . && ./hat-server -addr :8080
+```
+
+Luego abrí `http://localhost:8080/` en el navegador. El panel izquierdo habilitará el selector **Fuente de datos** (`Local (WASM)` / `Servidor Go`):
+- Podés alternar manualmente entre cálculo local (**WebGL2 + WASM**) y *streaming* por bloques (**WebGL2 + Go Tiles**) en cualquier nivel, o entrar directo en streaming con `http://localhost:8080/?mode=server`.
+- Si expandís desde el **Nivel 7** al **Nivel 8**, la aplicación cambia automáticamente al modo **Servidor Go**.
+
+#### Endpoints HTTP del servidor Go
+
+| Endpoint | Método | Descripción |
+| :--- | :--- | :--- |
+| `/api/info` | `GET` | Metadatos de niveles `0..8` (conteos exactos, *bounds*, grilla quadtree). |
+| `/api/rules` | `POST` | Registra y evalúa el conjunto de reglas activo mediante plantillas canónicas de Nivel 4. |
+| `/api/tile` | `GET` | Devuelve el *vector tile* binario compacto (`HVT1`) para `level`, `z`, `x`, `y`, `rulesHash` y `ratio`. |
+
+### Opción 2: Servidor estático o HTML directo (Solo cliente, Niveles 0–7)
+
+Para ejecutar en modo local con el motor **WebAssembly (`wasm/hat_engine.wasm`)** sin backend Go:
 
 ```bash
 python -m http.server 8080
 ```
 
-Luego abrí `http://localhost:8080/index.html` en cualquier navegador moderno (el HUD inferior mostrará `Motor: WebGL2 + WASM`). Si abrís `index.html` directamente por `file:///`, la aplicación usa automáticamente el respaldo en JavaScript dentro del Web Worker (`WebGL2 + Worker (JS)`).
+Luego abrí `http://localhost:8080/index.html` (`Motor: WebGL2 + WASM`). Si abrís `index.html` directamente por `file:///`, usa automáticamente el respaldo en JavaScript dentro del Web Worker (`WebGL2 + Worker (JS)`).
 
-### Recompilar el módulo WebAssembly (opcional)
+### Recompilar el módulo WebAssembly o ejecutar pruebas Go (opcional)
 
-El binario compilado (`wasm/hat_engine.wasm`, 39.598 bytes) ya viene incluido en el repositorio. Si modificás [wasm/hat_engine.cpp](wasm/hat_engine.cpp), podés recompilarlo con **Zig 0.13+** (`zig c++`):
-
-- Windows (PowerShell): `./wasm/build.ps1`
-- Linux / macOS: `./wasm/build.sh`
+- **WASM** (`wasm/hat_engine.wasm`, 39.598 bytes ya incluido): recompilable con **Zig 0.13+** mediante `./wasm/build.ps1` (Windows) o `./wasm/build.sh` (Linux/macOS).
+- **Tests Go**: ejecutar `go test -v ./...` dentro de `server/`.
 
 ### Controles básicos
 
@@ -64,7 +95,7 @@ Cada nivel jerárquico de metateselas puede activarse o desactivarse de manera i
 | **Nivel 3** | `H₃, T₃, P₃, F₃` | Verde (`#22e55c`) | `1.52×` (`1.15³`) |
 | **Nivel 4** | `H₄, T₄, P₄, F₄` | Amarillo (`#ffe600`) | `1.75×` (`1.15⁴`) |
 
-Para poder explorar las grillas completas y el teselado a gran escala, el motor soporta generaciones hasta **Nivel 7 (`2.550.409` teselas)** de forma asíncrona en WebAssembly sin congelar la interfaz.
+Para poder explorar las grillas completas y el teselado a gran escala, la aplicación soporta generaciones hasta **Nivel 7 (`2.550.409` teselas)** de forma local en **WebAssembly** y hasta **Nivel 8 (`17.480.761` teselas)** mediante *streaming* de *vector tiles* desde el servidor en **Go**.
 
 ---
 
@@ -98,16 +129,17 @@ Aunque toda la aplicación reside en un único archivo HTML sin dependencias ext
      - **Nivel 5**: 54.289 teselas (`20.737` de Niv. 0, `3.025` de Niv. 1, `442` de Niv. 2, `64` de Niv. 3, `10` de Niv. 4)
      - **Nivel 6**: 372.100 teselas (`142.129` de Niv. 0, `20.737` de Niv. 1, `3.025` de Niv. 2, `442` de Niv. 3, `64` de Niv. 4)
      - **Nivel 7**: 2.550.409 teselas (`974.170` de Niv. 0, `142.129` de Niv. 1, `20.737` de Niv. 2, `3.025` de Niv. 3, `442` de Niv. 4)
-   - Memoria lineal contigua con arena persistente y *scratch*, *introsort* iterativo, evaluación de reglas y transferencia *zero-copy* (`Transferable`) de buffers listos para WebGL2.
-3. **`ViewportCamera`**:
+     - **Nivel 8 (Servidor Go)**: 17.480.761 teselas (`6.677.056` de Niv. 0, `974.170` de Niv. 1, `142.129` de Niv. 2, `20.737` de Niv. 3, `3.025` de Niv. 4)
+   - En cliente: memoria lineal contigua WASM con *introsort* iterativo y transferencia *zero-copy*. En servidor Go ([`server/`](server/)): poda espacial jerárquica por círculos sobre el DAG de metateselas y evaluación en tiempo constante por plantillas Nivel 4.
+3. **`VectorTileClient` (Streaming + LRU)**:
+   - Solicitudes concurrentes sobre grilla quadtree `z/x/y`, decodificación binaria *zero-copy* de paquetes `HVT1`, fallback multiresolución padre-hijo sin parpadeo y caché LRU de 128 tiles con liberación explícita de VRAM en GPU.
+4. **`ViewportCamera`**:
    - Conversión bidireccional entre coordenadas de mundo y pantalla (con eje $Y$ matemático hacia arriba).
    - *Pan*, *zoom* centrado en el puntero y cálculo de encuadre automático (`fitBounds`) respetando el margen del panel lateral.
-4. **`WebGLRenderer` + `#textOverlay` (con respaldo `CanvasRenderer`)**:
-   - Renderizado en GPU mediante **WebGL2** con soporte HiDPI (`devicePixelRatio`).
-   - Triangulación exacta por *ear clipping* de *The Hat* (`11` triángulos) y dibujado instanciado de teselas, bordes con antialiasing por cápsula SDF, grillas `0..4` y rellenos/contornos de reglas usando buffers `Float32Array` cacheados por nivel y cámara uniforme en GPU.
-   - Capa `<canvas id="textOverlay">` 2D transparente superpuesta exclusivamente para los textos centrados autoajustables y etiquetas `H₀..P₀` visibles.
-5. **Controlador de Estado e Interfaz**:
-   - Panel flotante oscuro y minimalista con slider y botones de incremento (`-10`, `-1`, `+1`, `+10`), expansión/reducción de niveles de sustitución (con auto-expansión al superar el máximo del nivel actual), controles de zoom, encuadre y opción de auto-encuadre al crecer.
+5. **`WebGLRenderer` + `#textOverlay` (con respaldo `CanvasRenderer`)**:
+   - Renderizado en GPU mediante **WebGL2** con soporte HiDPI (`devicePixelRatio`), incluyendo modo local instanciado y modo streaming recortado por tile (`gl.scissor`) con shader LOD *proxy* multinivel (`proxyPolyProg`) + deduplicación de textos en `<canvas id="textOverlay">`.
+6. **Controlador de Estado e Interfaz**:
+   - Panel flotante oscuro y minimalista con slider, expansión incremental, selector **Fuente de datos** (`Local WASM` / `Servidor Go`), controles de zoom, encuadre y auto-encuadre al crecer.
 
 ---
 
@@ -125,6 +157,7 @@ El detalle paso a paso de cada iteración se mantiene en [CHANGELOG.md](CHANGELO
 - **Escalón 1**: Migración del renderizado geométrico a **WebGL2** instanciado (`WebGLRenderer`) + `<canvas id="textOverlay">` exclusivo para textos, triangulación exacta de *The Hat*, buffers prefijo $O(1)/O(\log M)$, memoización de `RuleEngine.evaluateAll` y desacople total de `syncUI()` durante el zoom.
 - **Escalón 2**: Generación de teselado y evaluación de reglas en **Blob Web Worker** usando **TypedArrays planos** sin objetos por tesela, transferencia *zero-copy* (`Transferable`), liberación de copias CPU tras subir a VRAM y soporte fluido hasta **Nivel 6 (`372.100` teselas)**.
 - **Escalón 3**: Motor geométrico, triangulación y evaluador de reglas portados a **C++ compilado a WebAssembly** ([`wasm/hat_engine.cpp`](wasm/hat_engine.cpp) → `wasm/hat_engine.wasm`) dentro del Web Worker, evicción LRU en VRAM/RAM y soporte hasta **Nivel 7 (`2.550.409` teselas)**.
+- **Escalón 4**: Backend en **Go** ([`server/`](server/)) con índice espacial jerárquico sobre el DAG y streaming HTTP de *vector tiles* binarios (`HVT1`) por cámara + caché LRU en cliente **WebGL2**, escalando hasta **Nivel 8 (`17.480.761` teselas)** sin cargar el mapa completo en RAM.
 
 ---
 

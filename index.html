@@ -914,7 +914,7 @@
         <h1>The Hat</h1>
         <p>Teselado aperiódico (monotesela)</p>
       </div>
-      <span class="badge">Escalón 3 · WASM</span>
+      <span class="badge">Escalón 4 · Go Tiles</span>
     </div>
 
     <div class="divider"></div>
@@ -955,6 +955,20 @@
       <div class="btn-row cols-2">
         <button id="btnLevelDown">Reducir nivel</button>
         <button id="btnLevelUp">Expandir nivel</button>
+      </div>
+    </section>
+
+    <div class="divider"></div>
+
+    <!-- Selector de motor de cálculo (Local WASM vs Servidor Go Streaming) -->
+    <section class="control-section" id="engineSourceSection">
+      <div class="label-row">
+        <span class="section-label">Fuente de datos</span>
+        <span class="metric-sub" id="streamStatusText">Detectando servidor...</span>
+      </div>
+      <div class="btn-row cols-2">
+        <button type="button" id="btnEngineLocal" class="active" title="Cálculo local en Web Worker + WASM (hasta Nivel 7)">Local (WASM)</button>
+        <button type="button" id="btnEngineServer" disabled title="Streaming espacial de Vector Tiles binarios desde Go + LRU (hasta Nivel 8)">Servidor Go</button>
       </div>
     </section>
 
@@ -3260,6 +3274,437 @@
     }
 
     // -------------------------------------------------------------------------
+    // 2c. Cliente HTTP Streaming de Vector Tiles (Servidor Go) + Caché LRU
+    // -------------------------------------------------------------------------
+    class VectorTileClient {
+      constructor() {
+        this.serverInfo = null;
+        this.lruCache = new Map();
+        this.latestByCoord = new Map(); // `${level}:${z}:${x}:${y}` -> cacheKey
+        this.maxLruTiles = 128;
+        this.inFlight = new Map(); // cacheKey -> AbortController
+        this.queue = [];
+        this.maxConcurrent = 6;
+
+        this.tilesFetched = 0;
+        this.tileBytesReceived = 0;
+        this.lruEvictions = 0;
+        this.lastTileBuildUs = 0;
+        this.lastTileZ = 0;
+        this.visibleTileCount = 0;
+        this.syncEvalSeq = 0;
+
+        this.onTileReady = null;
+        this.onEvictTile = null;
+        this.onBusyChange = null;
+      }
+
+      async detectServer() {
+        try {
+          if (!window.location || window.location.protocol === 'file:') {
+            return null;
+          }
+          const params = new URLSearchParams(window.location.search);
+          const hasFlag = window.__HAT_GO_SERVER__ === true || params.get('mode') === 'server' || params.get('server') === '1';
+          if (!hasFlag) {
+            return null;
+          }
+          const resp = await fetch('/api/info', { cache: 'no-store' });
+          if (!resp.ok) return null;
+          const data = await resp.json();
+          if (data && data.ok && data.serverMode) {
+            this.serverInfo = data;
+            return data;
+          }
+        } catch (_) {}
+        return null;
+      }
+
+      isAvailable() {
+        return !!this.serverInfo;
+      }
+
+      isBusy() {
+        return this.inFlight.size > 0 || this.queue.length > 0;
+      }
+
+      notifyBusy() {
+        if (this.onBusyChange) {
+          this.onBusyChange(this.isBusy());
+        }
+      }
+
+      chooseZoom(scale, level = 5) {
+        if (level <= HatEngine.MAX_GRID_LEVEL) return 0;
+        const maxZoom = this.serverInfo ? this.serverInfo.maxZoom : 10;
+        if (!(scale > 0)) return 0;
+        return Math.max(0, Math.min(maxZoom, Math.ceil(Math.log2(64 * scale))));
+      }
+
+      getTileBounds(z, x, y) {
+        const base = this.serverInfo ? this.serverInfo.baseTileWorld : 16384.0;
+        const origin = this.serverInfo ? this.serverInfo.worldOrigin : -8192.0;
+        const size = base / (1 << z);
+        const minX = origin + x * size;
+        const minY = origin + y * size;
+        return { minX, maxX: minX + size, minY, maxY: minY + size };
+      }
+
+      async syncRules(level, visibleCount, rules, evalKey) {
+        const seq = ++this.syncEvalSeq;
+        if (!rules || rules.length === 0) {
+          return {
+            seq,
+            rulesHash: 'none',
+            evalMs: 0,
+            evalResult: RuleEngine.createEmptyEvaluation([], level, visibleCount)
+          };
+        }
+
+        const resp = await fetch('/api/rules', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ level, visibleCount, rules })
+        });
+        if (!resp.ok) {
+          throw new Error(`HTTP /api/rules ${resp.status}`);
+        }
+        const payload = await resp.json();
+        const orderedRules = RuleEngine.sortForRendering(rules);
+        const byRuleId = new Map();
+        for (const r of orderedRules) byRuleId.set(r.id, r);
+
+        const byId = new Map();
+        const orderedEntries = [];
+        for (const srvEntry of payload.entries || []) {
+          const ruleObj = byRuleId.get(srvEntry.ruleId);
+          if (!ruleObj) continue;
+          const entry = {
+            ruleId: srvEntry.ruleId,
+            rule: ruleObj,
+            rawCount: srvEntry.rawCount || 0,
+            effectiveCount: srvEntry.effectiveCount || 0,
+            coveredCount: srvEntry.coveredCount || 0,
+            effectiveTileCount: srvEntry.effectiveTileCount || 0
+          };
+          byId.set(entry.ruleId, entry);
+          orderedEntries.push(entry);
+        }
+
+        return {
+          seq,
+          rulesHash: payload.rulesHash || 'none',
+          evalMs: payload.evalMs || 0,
+          evalResult: {
+            level,
+            visibleCount,
+            evalKey,
+            byId,
+            orderedEntries
+          }
+        };
+      }
+
+      decodeHvt1(buffer) {
+        if (buffer.byteLength < 64) {
+          throw new Error('HVT1 buffer too small');
+        }
+        const u32 = new Uint32Array(buffer, 0, 16);
+        if (u32[0] !== 0x31545648) {
+          throw new Error('Invalid HVT1 magic');
+        }
+
+        const flags = u32[1];
+        const isLeafMode = (flags & 1) !== 0;
+        const level = u32[2];
+        const z = u32[3];
+        const x = u32[4] | 0;
+        const y = u32[5] | 0;
+        const tileInstanceCount = u32[6];
+        const proxyVertCount = u32[7];
+        const gridSegCounts = [u32[8], u32[9], u32[10], u32[11], u32[12]];
+        const ruleLayerCount = u32[13];
+        const baseMetaCount = u32[14];
+        const buildUs = u32[15];
+
+        let offset = 64;
+        const takeF32 = (len) => {
+          const view = new Float32Array(buffer, offset, len);
+          offset += len * 4;
+          return view;
+        };
+        const takeU32 = (len) => {
+          const view = new Uint32Array(buffer, offset, len);
+          offset += len * 4;
+          return view;
+        };
+        const takeI32 = (len) => {
+          const view = new Int32Array(buffer, offset, len);
+          offset += len * 4;
+          return view;
+        };
+
+        let tileInstances = null;
+        let proxyVerts = null;
+        if (isLeafMode) {
+          tileInstances = tileInstanceCount > 0 ? takeF32(tileInstanceCount * 8) : new Float32Array(0);
+        } else {
+          proxyVerts = proxyVertCount > 0 ? takeF32(proxyVertCount * 3) : new Float32Array(0);
+        }
+
+        const gridSegs = new Array(5);
+        for (let lv = 0; lv < 5; ++lv) {
+          const c = gridSegCounts[lv];
+          gridSegs[lv] = c > 0 ? takeF32(c * 5) : new Float32Array(0);
+        }
+
+        let baseMetaOverlay = null;
+        if (baseMetaCount > 0) {
+          baseMetaOverlay = {
+            count: baseMetaCount,
+            metaIds: takeU32(baseMetaCount),
+            centroids: takeF32(baseMetaCount * 2),
+            bboxes: takeF32(baseMetaCount * 4),
+            typeCode: takeU32(baseMetaCount)
+          };
+        }
+
+        const ruleLayers = [];
+        for (let i = 0; i < ruleLayerCount; ++i) {
+          const sh = takeU32(6);
+          const ruleId = sh[0];
+          const polyVertCount = sh[1];
+          const edgeSegCount = sh[2];
+          const textCount = sh[3];
+          const totalEcVerts = sh[4];
+
+          const polyVerts = polyVertCount > 0 ? takeF32(polyVertCount * 2) : null;
+          const edgeSegs = edgeSegCount > 0 ? takeF32(edgeSegCount * 5) : null;
+
+          let textMeta = null;
+          if (textCount > 0) {
+            textMeta = {
+              count: textCount,
+              metaIds: takeU32(textCount),
+              centroids: takeF32(textCount * 2),
+              bboxes: takeF32(textCount * 4),
+              ecOffsets: takeI32(textCount + 1),
+              ec: takeF32(totalEcVerts * 3)
+            };
+          }
+
+          ruleLayers.push({
+            ruleId,
+            polyVertCount,
+            edgeSegCount,
+            polyVerts,
+            edgeSegs,
+            textMeta
+          });
+        }
+
+        if (offset !== buffer.byteLength) {
+          throw new Error(`HVT1 length mismatch: parsed ${offset}, buffer ${buffer.byteLength}`);
+        }
+
+        return {
+          level,
+          z,
+          x,
+          y,
+          bounds: this.getTileBounds(z, x, y),
+          isLeafMode,
+          tileInstanceCount,
+          proxyVertCount,
+          gridSegCounts,
+          buildUs,
+          tileInstances,
+          proxyVerts,
+          gridSegs,
+          baseMetaOverlay,
+          ruleLayers,
+          gpu: null
+        };
+      }
+
+      getLru(key) {
+        const entry = this.lruCache.get(key);
+        if (!entry) return null;
+        this.lruCache.delete(key);
+        this.lruCache.set(key, entry);
+        return entry;
+      }
+
+      putLru(key, coordKey, tile) {
+        if (this.lruCache.has(key)) {
+          this.lruCache.delete(key);
+        }
+        this.lruCache.set(key, tile);
+        this.latestByCoord.set(coordKey, key);
+
+        while (this.lruCache.size > this.maxLruTiles) {
+          const oldestKey = this.lruCache.keys().next().value;
+          const oldestTile = this.lruCache.get(oldestKey);
+          this.lruCache.delete(oldestKey);
+          this.lruEvictions += 1;
+          if (this.onEvictTile && oldestTile) {
+            this.onEvictTile(oldestTile);
+          }
+        }
+      }
+
+      findFallbackTile(level, z, x, y, rulesHash, ratioMilli) {
+        for (let step = 1; step <= 3 && z - step >= 0; ++step) {
+          const pz = z - step;
+          const px = x >> step;
+          const py = y >> step;
+          const pKey = `${level}:${pz}:${px}:${py}:${rulesHash}:${ratioMilli}`;
+          const parentTile = this.lruCache.get(pKey);
+          if (parentTile) return parentTile;
+        }
+        const staleKey = this.latestByCoord.get(`${level}:${z}:${x}:${y}`);
+        if (staleKey) {
+          const staleTile = this.lruCache.get(staleKey);
+          if (staleTile) return staleTile;
+        }
+        return null;
+      }
+
+      pumpQueue() {
+        while (this.inFlight.size < this.maxConcurrent && this.queue.length > 0) {
+          const job = this.queue.shift();
+          if (this.lruCache.has(job.key) || this.inFlight.has(job.key)) {
+            continue;
+          }
+          const controller = new AbortController();
+          this.inFlight.set(job.key, controller);
+          this.notifyBusy();
+
+          const ratioParam = (job.ratioMilli / 10000).toFixed(4);
+          const url = `/api/tile?level=${job.level}&z=${job.z}&x=${job.x}&y=${job.y}&rulesHash=${encodeURIComponent(job.rulesHash)}&ratio=${ratioParam}`;
+
+          fetch(url, { signal: controller.signal, cache: 'no-store' })
+            .then((resp) => {
+              if (!resp.ok) throw new Error(`HTTP tile ${resp.status}`);
+              return resp.arrayBuffer();
+            })
+            .then((buf) => {
+              this.inFlight.delete(job.key);
+              const tile = this.decodeHvt1(buf);
+              tile.rulesHash = job.rulesHash;
+              tile.ratioMilli = job.ratioMilli;
+              this.tilesFetched += 1;
+              this.tileBytesReceived += buf.byteLength;
+              this.lastTileBuildUs = tile.buildUs;
+              this.putLru(job.key, job.coordKey, tile);
+              this.notifyBusy();
+              this.pumpQueue();
+              if (this.onTileReady) this.onTileReady(tile);
+            })
+            .catch((err) => {
+              this.inFlight.delete(job.key);
+              this.notifyBusy();
+              this.pumpQueue();
+              if (err && err.name === 'AbortError') return;
+              console.warn('Tile fetch failed:', err);
+            });
+        }
+      }
+
+      prepareFrame(camera, viewW, viewH, level, levelMeta, rulesHash, visibleRatio) {
+        if (!this.serverInfo || !levelMeta) return [];
+
+        const z = this.chooseZoom(camera.scale, level);
+        this.lastTileZ = z;
+        const base = this.serverInfo.baseTileWorld;
+        const origin = this.serverInfo.worldOrigin;
+        const tileSize = base / (1 << z);
+        const maxCoord = (1 << z) - 1;
+
+        const halfWorldW = (viewW * 0.5) / camera.scale;
+        const halfWorldH = (viewH * 0.5) / camera.scale;
+        const b = levelMeta.bounds;
+
+        const qMinX = Math.max(camera.x - halfWorldW, b.minX);
+        const qMaxX = Math.min(camera.x + halfWorldW, b.maxX);
+        const qMinY = Math.max(camera.y - halfWorldH, b.minY);
+        const qMaxY = Math.min(camera.y + halfWorldH, b.maxY);
+
+        if (qMaxX < qMinX || qMaxY < qMinY) {
+          this.visibleTileCount = 0;
+          return [];
+        }
+
+        const x0 = Math.max(0, Math.min(maxCoord, Math.floor((qMinX - origin) / tileSize)));
+        const x1 = Math.max(0, Math.min(maxCoord, Math.floor((qMaxX - origin) / tileSize)));
+        const y0 = Math.max(0, Math.min(maxCoord, Math.floor((qMinY - origin) / tileSize)));
+        const y1 = Math.max(0, Math.min(maxCoord, Math.floor((qMaxY - origin) / tileSize)));
+
+        const ratioMilli = Math.max(1, Math.min(10000, Math.round(visibleRatio * 10000)));
+        const neededKeys = new Set();
+        const missingJobs = [];
+        const drawList = [];
+
+        for (let y = y0; y <= y1; ++y) {
+          for (let x = x0; x <= x1; ++x) {
+            const clipBounds = this.getTileBounds(z, x, y);
+            const key = `${level}:${z}:${x}:${y}:${rulesHash}:${ratioMilli}`;
+            const coordKey = `${level}:${z}:${x}:${y}`;
+            neededKeys.add(key);
+
+            const hit = this.getLru(key);
+            if (hit) {
+              drawList.push({ tile: hit, clipBounds });
+            } else {
+              const cx = (clipBounds.minX + clipBounds.maxX) * 0.5;
+              const cy = (clipBounds.minY + clipBounds.maxY) * 0.5;
+              const dist2 = (cx - camera.x) * (cx - camera.x) + (cy - camera.y) * (cy - camera.y);
+              missingJobs.push({ key, coordKey, level, z, x, y, rulesHash, ratioMilli, dist2 });
+
+              const fallback = this.findFallbackTile(level, z, x, y, rulesHash, ratioMilli);
+              if (fallback) {
+                drawList.push({ tile: fallback, clipBounds });
+              }
+            }
+          }
+        }
+
+        this.visibleTileCount = (x1 - x0 + 1) * (y1 - y0 + 1);
+
+        // Cancel out-of-view or stale requests
+        for (const [k, ctrl] of this.inFlight.entries()) {
+          if (!neededKeys.has(k)) {
+            ctrl.abort();
+            this.inFlight.delete(k);
+          }
+        }
+
+        missingJobs.sort((a, b) => a.dist2 - b.dist2);
+        this.queue = missingJobs;
+        this.notifyBusy();
+        this.pumpQueue();
+
+        // Draw coarse fallback tiles beneath fine tiles
+        drawList.sort((a, b) => a.tile.z - b.tile.z);
+        return drawList;
+      }
+
+      clearAll() {
+        for (const ctrl of this.inFlight.values()) {
+          ctrl.abort();
+        }
+        this.inFlight.clear();
+        this.queue = [];
+        for (const tile of this.lruCache.values()) {
+          if (this.onEvictTile) this.onEvictTile(tile);
+        }
+        this.lruCache.clear();
+        this.latestByCoord.clear();
+        this.notifyBusy();
+      }
+    }
+
+    // -------------------------------------------------------------------------
     // 3. Evaluador de Reglas de Selección Jerárquica (utilidades en hilo principal)
     // -------------------------------------------------------------------------
     const RuleEngine = (() => {
@@ -3349,7 +3794,7 @@
         this.x = 0;
         this.y = 0;
         this.scale = 34;
-        this.minScale = 0.015;
+        this.minScale = 0.005;
         this.maxScale = 260;
       }
 
@@ -3604,8 +4049,13 @@
           );
         }
       }
-    }
 
+      renderStreamedTiles() {
+        // Streaming masivo requiere WebGL2
+      }
+
+      deleteTileGpu() {}
+    }
     // -------------------------------------------------------------------------
     // 5b. Renderizador WebGL2 + Capa 2D superpuesta únicamente para textos
     // -------------------------------------------------------------------------
@@ -3639,6 +4089,17 @@
           this.metaColorsFlat[idx * 3] = r;
           this.metaColorsFlat[idx * 3 + 1] = g;
           this.metaColorsFlat[idx * 3 + 2] = b;
+        });
+
+        this.proxyColorsFlat = new Float32Array(24);
+        [
+          '#7e93be', '#ffffff', '#8b5a2b', '#e0a922', // Nivel 0 promedio: H0, T0, F0, P0
+          '#6c84ae', '#cfd8e3', '#8b5a2b', '#d9a020'  // Macro Nivel 1..4: H, T, F, P
+        ].forEach((hex, idx) => {
+          const [r, g, b] = WebGLRenderer.hexToRgb01(hex);
+          this.proxyColorsFlat[idx * 3] = r;
+          this.proxyColorsFlat[idx * 3 + 1] = g;
+          this.proxyColorsFlat[idx * 3 + 2] = b;
         });
 
         this.gridColorsRgb = {};
@@ -3946,6 +4407,51 @@
             outColor = u_color;
           }`,
           ['u_cam', 'u_scale', 'u_halfView', 'u_color']
+        );
+
+        // 5) proxyPolyProg (metateselas proxy multinivel para vector tiles LOD)
+        this.proxyPolyProg = this.createProgram(
+          `#version 300 es
+          precision highp float;
+          layout(location = 0) in vec2 a_pos;
+          layout(location = 1) in float a_kind;
+          uniform vec2 u_cam;
+          uniform float u_scale;
+          uniform vec2 u_halfView;
+          uniform int u_colorMode;
+          uniform float u_highlightMeta;
+          uniform vec3 u_proxyColors[8];
+          out vec4 v_color;
+
+          vec3 pickProxyColor(int idx) {
+            if (idx == 0) return u_proxyColors[0];
+            if (idx == 1) return u_proxyColors[1];
+            if (idx == 2) return u_proxyColors[2];
+            if (idx == 3) return u_proxyColors[3];
+            if (idx == 4) return u_proxyColors[4];
+            if (idx == 5) return u_proxyColors[5];
+            if (idx == 6) return u_proxyColors[6];
+            return u_proxyColors[7];
+          }
+
+          void main() {
+            vec2 ndc = ((a_pos - u_cam) * u_scale) / u_halfView;
+            gl_Position = vec4(ndc, 0.0, 1.0);
+            int kIdx = int(clamp(a_kind + 0.5, 0.0, 7.0));
+            vec3 rgb = u_colorMode == 0 ? pickProxyColor(kIdx) : vec3(0.95);
+            float alpha = (u_highlightMeta >= 0.0 && kIdx < 4 && abs(float(kIdx) - u_highlightMeta) > 0.25)
+              ? 0.24
+              : 1.0;
+            v_color = vec4(rgb, alpha);
+          }`,
+          `#version 300 es
+          precision highp float;
+          in vec4 v_color;
+          out vec4 outColor;
+          void main() {
+            outColor = v_color;
+          }`,
+          ['u_cam', 'u_scale', 'u_halfView', 'u_colorMode', 'u_highlightMeta', 'u_proxyColors']
         );
       }
 
@@ -4353,6 +4859,636 @@
         );
       }
 
+      static drawRuleTextBatch(
+        tctx,
+        w,
+        h,
+        labelFontFamily,
+        camera,
+        viewMinX,
+        viewMaxX,
+        viewMinY,
+        viewMaxY,
+        rule,
+        tm,
+        textWidthCache,
+        seenSet
+      ) {
+        if (!rule || !rule.enabled || !rule.labelText || !tm || tm.count === 0) return;
+
+        const REF_SIZE = 100;
+        const UNIT_HEIGHT = 0.84;
+        const text = rule.labelText;
+        let unitW = textWidthCache.get(text);
+        if (unitW === undefined) {
+          tctx.font = `700 ${REF_SIZE}px ${labelFontFamily}`;
+          unitW = Math.max(tctx.measureText(text).width / REF_SIZE, 0.35);
+          textWidthCache.set(text, unitW);
+        }
+
+        let lastFontStr = '';
+        tctx.fillStyle = rule.textColor;
+
+        const centroids = tm.centroids;
+        const bboxes = tm.bboxes;
+        const ecOffsets = tm.ecOffsets;
+        const ec = tm.ec;
+        const metaIds = tm.metaIds;
+        const seenKeyBase = rule.id * 4294967296;
+
+        for (let i = 0; i < tm.count; ++i) {
+          if (seenSet && metaIds) {
+            const k = seenKeyBase + metaIds[i];
+            if (seenSet.has(k)) continue;
+            seenSet.add(k);
+          }
+
+          const bo = i * 4;
+          const minX = bboxes[bo];
+          const maxX = bboxes[bo + 1];
+          const minY = bboxes[bo + 2];
+          const maxY = bboxes[bo + 3];
+          if (
+            maxX < viewMinX || minX > viewMaxX ||
+            maxY < viewMinY || minY > viewMaxY
+          ) {
+            continue;
+          }
+          if ((maxX - minX) * camera.scale < 4.5 && (maxY - minY) * camera.scale < 4.5) {
+            continue;
+          }
+
+          const maxWorldFont = RuleEngine.computeMaxWorldFontSizeFlat(
+            ec,
+            ecOffsets[i] * 3,
+            ecOffsets[i + 1] * 3,
+            unitW,
+            UNIT_HEIGHT,
+            0.86
+          );
+          const rawFontPx = maxWorldFont * camera.scale;
+          if (rawFontPx < 4.5) continue;
+
+          const quantizedPx = Math.round(rawFontPx * 2) * 0.5;
+          const fontStr = `700 ${quantizedPx.toFixed(1)}px ${labelFontFamily}`;
+          if (fontStr !== lastFontStr) {
+            tctx.font = fontStr;
+            lastFontStr = fontStr;
+          }
+
+          const sx = w * 0.5 + (centroids[i * 2] - camera.x) * camera.scale;
+          const sy = h * 0.5 - (centroids[i * 2 + 1] - camera.y) * camera.scale;
+          tctx.lineWidth = Math.max(1.2, Math.min(4.5, quantizedPx * 0.14));
+          tctx.strokeText(text, sx, sy + quantizedPx * 0.04);
+          tctx.fillText(text, sx, sy + quantizedPx * 0.04);
+        }
+      }
+
+      static drawBaseMetaOverlayBatch(
+        tctx,
+        w,
+        h,
+        labelFontFamily,
+        bm,
+        count,
+        camera,
+        viewMinX,
+        viewMaxX,
+        viewMinY,
+        viewMaxY,
+        highlightMeta,
+        seenSet
+      ) {
+        if (!bm || bm.count === 0) return;
+
+        const fontSize = Math.max(10, Math.min(14, Math.round(camera.scale * 0.34)));
+        const typeByCode = ['H0', 'T0', 'F0', 'P0'];
+        const labelPretty = ['H₀', 'T₀', 'F₀', 'P₀'];
+        const hlMap = { H0: 0, T0: 1, F0: 2, P0: 3 };
+        const hlCode = highlightMeta && hlMap[highlightMeta] !== undefined ? hlMap[highlightMeta] : -1;
+
+        tctx.save();
+        tctx.font = `700 ${fontSize}px ${labelFontFamily}`;
+        tctx.textAlign = 'center';
+        tctx.textBaseline = 'middle';
+
+        const padX = 5;
+        const boxH = fontSize + 5;
+        const boxWidths = [
+          tctx.measureText('H₀').width + padX * 2,
+          tctx.measureText('T₀').width + padX * 2,
+          tctx.measureText('F₀').width + padX * 2,
+          tctx.measureText('P₀').width + padX * 2
+        ];
+        tctx.lineWidth = 1;
+
+        const maxTiles = bm.maxTileIndex;
+        const metaIds = bm.metaIds;
+        const typeCodes = bm.typeCode;
+        const bboxes = bm.bboxes;
+        const centroids = bm.centroids;
+
+        for (let i = 0; i < bm.count; ++i) {
+          if (maxTiles && maxTiles[i] >= count) continue;
+          if (seenSet && metaIds) {
+            const id = metaIds[i];
+            if (seenSet.has(id)) continue;
+            seenSet.add(id);
+          }
+
+          const tc = typeCodes[i];
+          if (hlCode >= 0 && tc !== hlCode) continue;
+
+          const bo = i * 4;
+          if (
+            bboxes[bo + 1] < viewMinX || bboxes[bo] > viewMaxX ||
+            bboxes[bo + 3] < viewMinY || bboxes[bo + 2] > viewMaxY
+          ) {
+            continue;
+          }
+
+          const sx = w * 0.5 + (centroids[i * 2] - camera.x) * camera.scale;
+          const sy = h * 0.5 - (centroids[i * 2 + 1] - camera.y) * camera.scale;
+          const boxW = boxWidths[tc];
+          const typeName = typeByCode[tc];
+
+          tctx.fillStyle = 'rgba(11, 13, 18, 0.82)';
+          tctx.strokeStyle = PALETTE.metaOutline[typeName];
+          tctx.beginPath();
+          if (typeof tctx.roundRect === 'function') {
+            tctx.roundRect(sx - boxW * 0.5, sy - boxH * 0.5, boxW, boxH, 5);
+          } else {
+            tctx.rect(sx - boxW * 0.5, sy - boxH * 0.5, boxW, boxH);
+          }
+          tctx.fill();
+          tctx.stroke();
+
+          tctx.fillStyle = '#ffffff';
+          tctx.fillText(labelPretty[tc], sx, sy + 0.5);
+        }
+
+        tctx.restore();
+      }
+
+      uploadTileGpu(tile) {
+        if (tile.gpu) return tile.gpu;
+        const gl = this.gl;
+
+        let tileVbo = null;
+        let tileFillVao = null;
+        let tileStrokeVao = null;
+        if (tile.isLeafMode && tile.tileInstances && tile.tileInstanceCount > 0) {
+          tileVbo = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, tileVbo);
+          gl.bufferData(gl.ARRAY_BUFFER, tile.tileInstances, gl.STATIC_DRAW);
+
+          tileFillVao = gl.createVertexArray();
+          gl.bindVertexArray(tileFillVao);
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.hatVertsVbo);
+          gl.enableVertexAttribArray(0);
+          gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.hatTriEbo);
+          gl.bindBuffer(gl.ARRAY_BUFFER, tileVbo);
+          gl.enableVertexAttribArray(1);
+          gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 0);
+          gl.vertexAttribDivisor(1, 1);
+          gl.enableVertexAttribArray(2);
+          gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 32, 16);
+          gl.vertexAttribDivisor(2, 1);
+
+          tileStrokeVao = gl.createVertexArray();
+          gl.bindVertexArray(tileStrokeVao);
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.hatEdgesQuadVbo);
+          gl.enableVertexAttribArray(0);
+          gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 24, 0);
+          gl.enableVertexAttribArray(1);
+          gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 8);
+          gl.enableVertexAttribArray(2);
+          gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 24, 16);
+          gl.bindBuffer(gl.ARRAY_BUFFER, tileVbo);
+          gl.enableVertexAttribArray(3);
+          gl.vertexAttribPointer(3, 4, gl.FLOAT, false, 32, 0);
+          gl.vertexAttribDivisor(3, 1);
+          gl.enableVertexAttribArray(4);
+          gl.vertexAttribPointer(4, 4, gl.FLOAT, false, 32, 16);
+          gl.vertexAttribDivisor(4, 1);
+          gl.bindVertexArray(null);
+        }
+
+        let proxyVbo = null;
+        let proxyVao = null;
+        if (!tile.isLeafMode && tile.proxyVerts && tile.proxyVertCount > 0) {
+          proxyVbo = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, proxyVbo);
+          gl.bufferData(gl.ARRAY_BUFFER, tile.proxyVerts, gl.STATIC_DRAW);
+
+          proxyVao = gl.createVertexArray();
+          gl.bindVertexArray(proxyVao);
+          gl.enableVertexAttribArray(0);
+          gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 12, 0);
+          gl.enableVertexAttribArray(1);
+          gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 12, 8);
+          gl.bindVertexArray(null);
+        }
+
+        const gridGpu = new Array(5);
+        for (let lv = 0; lv <= HatEngine.MAX_GRID_LEVEL; ++lv) {
+          const segCount = tile.gridSegCounts[lv];
+          if (segCount > 0 && tile.gridSegs[lv]) {
+            const segVbo = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, segVbo);
+            gl.bufferData(gl.ARRAY_BUFFER, tile.gridSegs[lv], gl.STATIC_DRAW);
+
+            const segVao = gl.createVertexArray();
+            gl.bindVertexArray(segVao);
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.unitQuadVbo);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, segVbo);
+            gl.enableVertexAttribArray(1);
+            gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 20, 0);
+            gl.vertexAttribDivisor(1, 1);
+            gl.enableVertexAttribArray(2);
+            gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 20, 16);
+            gl.vertexAttribDivisor(2, 1);
+            gl.bindVertexArray(null);
+
+            gridGpu[lv] = { segVbo, segVao, segCount };
+          } else {
+            gridGpu[lv] = null;
+          }
+        }
+
+        const ruleGpus = [];
+        for (let i = 0; i < tile.ruleLayers.length; ++i) {
+          const rl = tile.ruleLayers[i];
+          let polyVbo = null;
+          let polyVao = null;
+          if (rl.polyVerts && rl.polyVertCount > 0) {
+            polyVbo = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, polyVbo);
+            gl.bufferData(gl.ARRAY_BUFFER, rl.polyVerts, gl.STATIC_DRAW);
+
+            polyVao = gl.createVertexArray();
+            gl.bindVertexArray(polyVao);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+            gl.bindVertexArray(null);
+          }
+
+          let lineVbo = null;
+          let lineVao = null;
+          if (rl.edgeSegs && rl.edgeSegCount > 0) {
+            lineVbo = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
+            gl.bufferData(gl.ARRAY_BUFFER, rl.edgeSegs, gl.STATIC_DRAW);
+
+            lineVao = gl.createVertexArray();
+            gl.bindVertexArray(lineVao);
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.unitQuadVbo);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
+            gl.enableVertexAttribArray(1);
+            gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 20, 0);
+            gl.vertexAttribDivisor(1, 1);
+            gl.enableVertexAttribArray(2);
+            gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 20, 16);
+            gl.vertexAttribDivisor(2, 1);
+            gl.bindVertexArray(null);
+          }
+
+          rl.polyVerts = null;
+          rl.edgeSegs = null;
+          ruleGpus.push({
+            ruleId: rl.ruleId,
+            polyVbo,
+            polyVao,
+            polyVertCount: rl.polyVertCount,
+            lineVbo,
+            lineVao,
+            edgeCount: rl.edgeSegCount
+          });
+        }
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, null);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+
+        // Liberar buffers pesados de CPU tras subir a VRAM
+        tile.tileInstances = null;
+        tile.proxyVerts = null;
+        tile.gridSegs = null;
+
+        tile.gpu = {
+          tileVbo,
+          tileFillVao,
+          tileStrokeVao,
+          proxyVbo,
+          proxyVao,
+          gridGpu,
+          ruleGpus
+        };
+        return tile.gpu;
+      }
+
+      deleteTileGpu(tile) {
+        if (!tile || !tile.gpu) return;
+        const gl = this.gl;
+        const g = tile.gpu;
+        if (g.tileFillVao) gl.deleteVertexArray(g.tileFillVao);
+        if (g.tileStrokeVao) gl.deleteVertexArray(g.tileStrokeVao);
+        if (g.tileVbo) gl.deleteBuffer(g.tileVbo);
+        if (g.proxyVao) gl.deleteVertexArray(g.proxyVao);
+        if (g.proxyVbo) gl.deleteBuffer(g.proxyVbo);
+        for (let lv = 0; lv < g.gridGpu.length; ++lv) {
+          const gg = g.gridGpu[lv];
+          if (gg) {
+            if (gg.segVao) gl.deleteVertexArray(gg.segVao);
+            if (gg.segVbo) gl.deleteBuffer(gg.segVbo);
+          }
+        }
+        for (let i = 0; i < g.ruleGpus.length; ++i) {
+          const rg = g.ruleGpus[i];
+          if (rg.polyVao) gl.deleteVertexArray(rg.polyVao);
+          if (rg.polyVbo) gl.deleteBuffer(rg.polyVbo);
+          if (rg.lineVao) gl.deleteVertexArray(rg.lineVao);
+          if (rg.lineVbo) gl.deleteBuffer(rg.lineVbo);
+        }
+        tile.gpu = null;
+      }
+
+      drawGridSegments(lv, segVao, segCount, camera, halfW, halfH, baseGridPx, growth, hlCode) {
+        const gl = this.gl;
+        const slp = this.segLineProg;
+        gl.useProgram(slp.prog);
+        gl.uniform2f(slp.uniforms.u_cam, camera.x, camera.y);
+        gl.uniform1f(slp.uniforms.u_scale, camera.scale);
+        gl.uniform2f(slp.uniforms.u_halfView, halfW, halfH);
+        gl.uniform1f(slp.uniforms.u_dpr, this.dpr);
+        gl.bindVertexArray(segVao);
+
+        if (lv === 0) {
+          gl.uniform1f(slp.uniforms.u_highlightMeta, hlCode);
+          gl.uniform3fv(slp.uniforms.u_metaColors, this.metaColorsFlat);
+
+          gl.uniform1f(slp.uniforms.u_useMetaColors, 0.0);
+          gl.uniform3f(slp.uniforms.u_fixedColor, this.bgRgb[0], this.bgRgb[1], this.bgRgb[2]);
+          gl.uniform1f(slp.uniforms.u_baseAlpha, 0.8 * 0.92);
+          gl.uniform1f(slp.uniforms.u_dimAlpha, 0.8 * 0.16);
+          gl.uniform1f(slp.uniforms.u_halfWidthPx, baseGridPx);
+          gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, segCount);
+
+          gl.uniform1f(slp.uniforms.u_useMetaColors, 1.0);
+          gl.uniform1f(slp.uniforms.u_baseAlpha, 0.92);
+          gl.uniform1f(slp.uniforms.u_dimAlpha, 0.16);
+          gl.uniform1f(slp.uniforms.u_halfWidthPx, baseGridPx * 0.5);
+          gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, segCount);
+        } else {
+          const levelPx = baseGridPx * Math.pow(growth, lv);
+          const rgb = this.gridColorsRgb[lv];
+          gl.uniform1f(slp.uniforms.u_highlightMeta, -1.0);
+          gl.uniform1f(slp.uniforms.u_useMetaColors, 0.0);
+
+          gl.uniform3f(slp.uniforms.u_fixedColor, this.bgRgb[0], this.bgRgb[1], this.bgRgb[2]);
+          gl.uniform1f(slp.uniforms.u_baseAlpha, 0.78 * 0.96);
+          gl.uniform1f(slp.uniforms.u_dimAlpha, 0.78 * 0.96);
+          gl.uniform1f(slp.uniforms.u_halfWidthPx, (levelPx + 1.8) * 0.5);
+          gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, segCount);
+
+          gl.uniform3f(slp.uniforms.u_fixedColor, rgb[0], rgb[1], rgb[2]);
+          gl.uniform1f(slp.uniforms.u_baseAlpha, 0.96);
+          gl.uniform1f(slp.uniforms.u_dimAlpha, 0.96);
+          gl.uniform1f(slp.uniforms.u_halfWidthPx, levelPx * 0.5);
+          gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, segCount);
+        }
+      }
+
+      drawRuleGeometryBatch(rg, rule, fillRgb, camera, halfW, halfH, gridVisible, baseGridPx, growth) {
+        const gl = this.gl;
+        if (rg.polyVao && rg.polyVertCount > 0 && rule.fillOpacity > 0) {
+          const fpp = this.flatPolyProg;
+          gl.useProgram(fpp.prog);
+          gl.uniform2f(fpp.uniforms.u_cam, camera.x, camera.y);
+          gl.uniform1f(fpp.uniforms.u_scale, camera.scale);
+          gl.uniform2f(fpp.uniforms.u_halfView, halfW, halfH);
+          gl.uniform4f(fpp.uniforms.u_color, fillRgb[0], fillRgb[1], fillRgb[2], rule.fillOpacity);
+          gl.bindVertexArray(rg.polyVao);
+          gl.drawArrays(gl.TRIANGLES, 0, rg.polyVertCount);
+        }
+
+        if (rg.lineVao && rg.edgeCount > 0) {
+          const slp = this.segLineProg;
+          const lv = rule.targetLevel;
+          const hasLevelGrid = gridVisible[lv] && lv >= 1;
+          const borderPx = hasLevelGrid ? baseGridPx * Math.pow(growth, lv) : 2.0;
+          const borderAlpha = hasLevelGrid ? 0.96 : Math.min(1, rule.fillOpacity + 0.25);
+          const borderRgb = hasLevelGrid ? this.gridColorsRgb[lv] : fillRgb;
+
+          gl.useProgram(slp.prog);
+          gl.uniform2f(slp.uniforms.u_cam, camera.x, camera.y);
+          gl.uniform1f(slp.uniforms.u_scale, camera.scale);
+          gl.uniform2f(slp.uniforms.u_halfView, halfW, halfH);
+          gl.uniform1f(slp.uniforms.u_dpr, this.dpr);
+          gl.uniform1f(slp.uniforms.u_highlightMeta, -1.0);
+          gl.uniform1f(slp.uniforms.u_useMetaColors, 0.0);
+          gl.uniform3f(slp.uniforms.u_fixedColor, borderRgb[0], borderRgb[1], borderRgb[2]);
+          gl.uniform1f(slp.uniforms.u_baseAlpha, borderAlpha);
+          gl.uniform1f(slp.uniforms.u_dimAlpha, borderAlpha);
+          gl.uniform1f(slp.uniforms.u_halfWidthPx, borderPx * 0.5);
+          gl.bindVertexArray(rg.lineVao);
+          gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, rg.edgeCount);
+        }
+      }
+
+      renderStreamedTiles(drawList, camera, options) {
+        const gl = this.gl;
+        const w = this.width;
+        const h = this.height;
+        const pxW = this.canvas.width;
+        const pxH = this.canvas.height;
+        const scaleX = pxW / Math.max(w, 1);
+        const scaleY = pxH / Math.max(h, 1);
+        const halfW = w * 0.5;
+        const halfH = h * 0.5;
+
+        const {
+          colorMode,
+          gridVisible,
+          showMetaLabels,
+          highlightMeta,
+          selectionRules
+        } = options;
+
+        const hlMap = { H0: 0, T0: 1, F0: 2, P0: 3 };
+        const hlCode = highlightMeta && hlMap[highlightMeta] !== undefined ? hlMap[highlightMeta] : -1.0;
+        const baseGridPx = Math.max(1.5, Math.min(2.8, camera.scale * 0.08 + 1.1));
+        const growth = PALETTE.GRID_THICKNESS_GROWTH;
+        const isMetaMode = colorMode === 'meta';
+
+        const rulesById = new Map();
+        const ruleRgbById = new Map();
+        if (selectionRules) {
+          for (let i = 0; i < selectionRules.length; ++i) {
+            const r = selectionRules[i];
+            rulesById.set(r.id, r);
+            ruleRgbById.set(r.id, WebGLRenderer.hexToRgb01(r.fillColor));
+          }
+        }
+
+        gl.disable(gl.SCISSOR_TEST);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.enable(gl.SCISSOR_TEST);
+
+        for (let dIdx = 0; dIdx < drawList.length; ++dIdx) {
+          const { tile, clipBounds } = drawList[dIdx];
+          const sx0 = Math.max(0, Math.round(((clipBounds.minX - camera.x) * camera.scale + halfW) * scaleX));
+          const sx1 = Math.min(pxW, Math.round(((clipBounds.maxX - camera.x) * camera.scale + halfW) * scaleX));
+          const sy0 = Math.max(0, Math.round(((clipBounds.minY - camera.y) * camera.scale + halfH) * scaleY));
+          const sy1 = Math.min(pxH, Math.round(((clipBounds.maxY - camera.y) * camera.scale + halfH) * scaleY));
+          if (sx1 <= sx0 || sy1 <= sy0) continue;
+
+          gl.scissor(sx0, sy0, sx1 - sx0, sy1 - sy0);
+          const tgpu = this.uploadTileGpu(tile);
+
+          // 1) Base: Hat tiles (zoomed in) o metatile proxies (zoomed out)
+          if (tile.isLeafMode && tgpu.tileFillVao && tile.tileInstanceCount > 0) {
+            const fp = this.tileFillProg;
+            gl.useProgram(fp.prog);
+            gl.uniform2f(fp.uniforms.u_cam, camera.x, camera.y);
+            gl.uniform1f(fp.uniforms.u_scale, camera.scale);
+            gl.uniform2f(fp.uniforms.u_halfView, halfW, halfH);
+            gl.uniform1i(fp.uniforms.u_colorMode, isMetaMode ? 0 : 1);
+            gl.uniform1f(fp.uniforms.u_highlightMeta, hlCode);
+            gl.uniform3fv(fp.uniforms.u_tileColors, this.tileColorsFlat);
+            gl.bindVertexArray(tgpu.tileFillVao);
+            gl.drawElementsInstanced(gl.TRIANGLES, Geometry.HAT_TRI_INDICES.length, gl.UNSIGNED_SHORT, 0, tile.tileInstanceCount);
+
+            if (camera.scale >= 1.2 && tgpu.tileStrokeVao) {
+              const screenTileStrokePx = Math.max(0.35, Math.min(2.2, camera.scale * 0.055));
+              const sp = this.tileStrokeProg;
+              gl.useProgram(sp.prog);
+              gl.uniform2f(sp.uniforms.u_cam, camera.x, camera.y);
+              gl.uniform1f(sp.uniforms.u_scale, camera.scale);
+              gl.uniform2f(sp.uniforms.u_halfView, halfW, halfH);
+              gl.uniform1f(sp.uniforms.u_dpr, this.dpr);
+              gl.uniform1f(sp.uniforms.u_halfWidthPx, screenTileStrokePx * 0.5);
+              gl.uniform1f(sp.uniforms.u_highlightMeta, hlCode);
+              gl.bindVertexArray(tgpu.tileStrokeVao);
+              gl.drawArraysInstanced(gl.TRIANGLES, 0, Geometry.HAT_OUTLINE.length * 6, tile.tileInstanceCount);
+            }
+          } else if (!tile.isLeafMode && tgpu.proxyVao && tile.proxyVertCount > 0) {
+            const pp = this.proxyPolyProg;
+            gl.useProgram(pp.prog);
+            gl.uniform2f(pp.uniforms.u_cam, camera.x, camera.y);
+            gl.uniform1f(pp.uniforms.u_scale, camera.scale);
+            gl.uniform2f(pp.uniforms.u_halfView, halfW, halfH);
+            gl.uniform1i(pp.uniforms.u_colorMode, isMetaMode ? 0 : 1);
+            gl.uniform1f(pp.uniforms.u_highlightMeta, hlCode);
+            gl.uniform3fv(pp.uniforms.u_proxyColors, this.proxyColorsFlat);
+            gl.bindVertexArray(tgpu.proxyVao);
+            gl.drawArrays(gl.TRIANGLES, 0, tile.proxyVertCount);
+          }
+
+          // 2) Grillas 0..4 presentes en el vector tile
+          for (let lv = 0; lv <= HatEngine.MAX_GRID_LEVEL; ++lv) {
+            if (!gridVisible[lv]) continue;
+            if (lv === 0 && camera.scale < 0.45) continue;
+            if (lv === 1 && camera.scale < 0.16) continue;
+            if (lv === 2 && camera.scale < 0.06) continue;
+            const gg = tgpu.gridGpu[lv];
+            if (!gg || gg.segCount === 0) continue;
+            this.drawGridSegments(lv, gg.segVao, gg.segCount, camera, halfW, halfH, baseGridPx, growth, hlCode);
+          }
+
+          // 3) Capas de reglas de selección recortadas limpiamente al tile
+          for (let i = 0; i < tgpu.ruleGpus.length; ++i) {
+            const rg = tgpu.ruleGpus[i];
+            const rule = rulesById.get(rg.ruleId);
+            if (!rule || !rule.enabled || rule.fillOpacity <= 0) continue;
+            const rgb = ruleRgbById.get(rg.ruleId);
+            this.drawRuleGeometryBatch(rg, rule, rgb, camera, halfW, halfH, gridVisible, baseGridPx, growth);
+          }
+        }
+
+        gl.disable(gl.SCISSOR_TEST);
+        gl.bindVertexArray(null);
+
+        // 4) Capa 2D de textos deduplicada entre vector tiles
+        this.tctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        this.tctx.clearRect(0, 0, w, h);
+
+        const halfWorldW = (w * 0.5) / camera.scale;
+        const halfWorldH = (h * 0.5) / camera.scale;
+        const viewMinX = camera.x - halfWorldW;
+        const viewMaxX = camera.x + halfWorldW;
+        const viewMinY = camera.y - halfWorldH;
+        const viewMaxY = camera.y + halfWorldH;
+
+        const seenRuleTexts = new Set();
+        const seenBaseMetas = new Set();
+
+        // Ordenar por regla (capa ascendente) iterando todos los tiles cargados
+        const orderedRules = selectionRules ? RuleEngine.sortForRendering(selectionRules) : [];
+        if (orderedRules.length > 0 && drawList.length > 0) {
+          this.tctx.save();
+          this.tctx.textAlign = 'center';
+          this.tctx.textBaseline = 'middle';
+          this.tctx.lineJoin = 'round';
+          this.tctx.strokeStyle = 'rgba(11, 13, 18, 0.72)';
+
+          for (let rIdx = 0; rIdx < orderedRules.length; ++rIdx) {
+            const rule = orderedRules[rIdx];
+            if (!rule.enabled || !rule.labelText) continue;
+            for (let dIdx = 0; dIdx < drawList.length; ++dIdx) {
+              const tile = drawList[dIdx].tile;
+              for (let lIdx = 0; lIdx < tile.ruleLayers.length; ++lIdx) {
+                const rl = tile.ruleLayers[lIdx];
+                if (rl.ruleId !== rule.id || !rl.textMeta) continue;
+                WebGLRenderer.drawRuleTextBatch(
+                  this.tctx,
+                  w,
+                  h,
+                  this.labelFontFamily,
+                  camera,
+                  viewMinX,
+                  viewMaxX,
+                  viewMinY,
+                  viewMaxY,
+                  rule,
+                  rl.textMeta,
+                  this.textWidthCache,
+                  seenRuleTexts
+                );
+              }
+            }
+          }
+
+          this.tctx.restore();
+        }
+
+        if (showMetaLabels && camera.scale >= 12) {
+          for (let dIdx = 0; dIdx < drawList.length; ++dIdx) {
+            const tile = drawList[dIdx].tile;
+            if (!tile.isLeafMode || !tile.baseMetaOverlay) continue;
+            WebGLRenderer.drawBaseMetaOverlayBatch(
+              this.tctx,
+              w,
+              h,
+              this.labelFontFamily,
+              tile.baseMetaOverlay,
+              Number.MAX_SAFE_INTEGER,
+              camera,
+              viewMinX,
+              viewMaxX,
+              viewMinY,
+              viewMaxY,
+              highlightMeta,
+              seenBaseMetas
+            );
+          }
+        }
+      }
+
       static drawOverlay2D(
         tctx,
         w,
@@ -4375,9 +5511,6 @@
 
         if (evalData && evalData.orderedEntries) {
           const orderedEntries = evalData.orderedEntries;
-          const REF_SIZE = 100;
-          const UNIT_HEIGHT = 0.84;
-          let lastFontStr = '';
           let textSetupDone = false;
 
           for (let rIdx = 0; rIdx < orderedEntries.length; ++rIdx) {
@@ -4395,62 +5528,21 @@
               textSetupDone = true;
             }
 
-            const text = rule.labelText;
-            let unitW = textWidthCache.get(text);
-            if (unitW === undefined) {
-              const refFont = `700 ${REF_SIZE}px ${labelFontFamily}`;
-              tctx.font = refFont;
-              lastFontStr = refFont;
-              unitW = Math.max(tctx.measureText(text).width / REF_SIZE, 0.35);
-              textWidthCache.set(text, unitW);
-            }
-
-            tctx.fillStyle = rule.textColor;
-            const centroids = tm.centroids;
-            const bboxes = tm.bboxes;
-            const ecOffsets = tm.ecOffsets;
-            const ec = tm.ec;
-
-            for (let i = 0; i < tm.count; ++i) {
-              const bo = i * 4;
-              const minX = bboxes[bo];
-              const maxX = bboxes[bo + 1];
-              const minY = bboxes[bo + 2];
-              const maxY = bboxes[bo + 3];
-              if (
-                maxX < viewMinX || minX > viewMaxX ||
-                maxY < viewMinY || minY > viewMaxY
-              ) {
-                continue;
-              }
-              if ((maxX - minX) * camera.scale < 4.5 && (maxY - minY) * camera.scale < 4.5) {
-                continue;
-              }
-
-              const maxWorldFont = RuleEngine.computeMaxWorldFontSizeFlat(
-                ec,
-                ecOffsets[i] * 3,
-                ecOffsets[i + 1] * 3,
-                unitW,
-                UNIT_HEIGHT,
-                0.86
-              );
-              const rawFontPx = maxWorldFont * camera.scale;
-              if (rawFontPx < 4.5) continue;
-
-              const quantizedPx = Math.round(rawFontPx * 2) * 0.5;
-              const fontStr = `700 ${quantizedPx.toFixed(1)}px ${labelFontFamily}`;
-              if (fontStr !== lastFontStr) {
-                tctx.font = fontStr;
-                lastFontStr = fontStr;
-              }
-
-              const sx = w * 0.5 + (centroids[i * 2] - camera.x) * camera.scale;
-              const sy = h * 0.5 - (centroids[i * 2 + 1] - camera.y) * camera.scale;
-              tctx.lineWidth = Math.max(1.2, Math.min(4.5, quantizedPx * 0.14));
-              tctx.strokeText(text, sx, sy + quantizedPx * 0.04);
-              tctx.fillText(text, sx, sy + quantizedPx * 0.04);
-            }
+            WebGLRenderer.drawRuleTextBatch(
+              tctx,
+              w,
+              h,
+              labelFontFamily,
+              camera,
+              viewMinX,
+              viewMaxX,
+              viewMinY,
+              viewMaxY,
+              rule,
+              tm,
+              textWidthCache,
+              null
+            );
           }
           if (textSetupDone) {
             tctx.restore();
@@ -4458,67 +5550,21 @@
         }
 
         if (showMetaLabels && camera.scale >= 12 && count > 0 && levelData.baseMetaOverlay) {
-          const bm = levelData.baseMetaOverlay;
-          const fontSize = Math.max(10, Math.min(14, Math.round(camera.scale * 0.34)));
-          const typeByCode = ['H0', 'T0', 'F0', 'P0'];
-          const labelPretty = ['H₀', 'T₀', 'F₀', 'P₀'];
-          const hlMap = { H0: 0, T0: 1, F0: 2, P0: 3 };
-          const hlCode = highlightMeta && hlMap[highlightMeta] !== undefined ? hlMap[highlightMeta] : -1;
-
-          tctx.save();
-          tctx.font = `700 ${fontSize}px ${labelFontFamily}`;
-          tctx.textAlign = 'center';
-          tctx.textBaseline = 'middle';
-
-          const padX = 5;
-          const boxH = fontSize + 5;
-          const boxWidths = [
-            tctx.measureText('H₀').width + padX * 2,
-            tctx.measureText('T₀').width + padX * 2,
-            tctx.measureText('F₀').width + padX * 2,
-            tctx.measureText('P₀').width + padX * 2
-          ];
-          tctx.lineWidth = 1;
-
-          const maxTiles = bm.maxTileIndex;
-          const typeCodes = bm.typeCode;
-          const bboxes = bm.bboxes;
-          const centroids = bm.centroids;
-
-          for (let i = 0; i < bm.count; ++i) {
-            if (maxTiles[i] >= count) continue;
-            const tc = typeCodes[i];
-            if (hlCode >= 0 && tc !== hlCode) continue;
-
-            const bo = i * 4;
-            if (
-              bboxes[bo + 1] < viewMinX || bboxes[bo] > viewMaxX ||
-              bboxes[bo + 3] < viewMinY || bboxes[bo + 2] > viewMaxY
-            ) {
-              continue;
-            }
-
-            const sx = w * 0.5 + (centroids[i * 2] - camera.x) * camera.scale;
-            const sy = h * 0.5 - (centroids[i * 2 + 1] - camera.y) * camera.scale;
-            const boxW = boxWidths[tc];
-            const typeName = typeByCode[tc];
-
-            tctx.fillStyle = 'rgba(11, 13, 18, 0.82)';
-            tctx.strokeStyle = PALETTE.metaOutline[typeName];
-            tctx.beginPath();
-            if (typeof tctx.roundRect === 'function') {
-              tctx.roundRect(sx - boxW * 0.5, sy - boxH * 0.5, boxW, boxH, 5);
-            } else {
-              tctx.rect(sx - boxW * 0.5, sy - boxH * 0.5, boxW, boxH);
-            }
-            tctx.fill();
-            tctx.stroke();
-
-            tctx.fillStyle = '#ffffff';
-            tctx.fillText(labelPretty[tc], sx, sy + 0.5);
-          }
-
-          tctx.restore();
+          WebGLRenderer.drawBaseMetaOverlayBatch(
+            tctx,
+            w,
+            h,
+            labelFontFamily,
+            levelData.baseMetaOverlay,
+            count,
+            camera,
+            viewMinX,
+            viewMaxX,
+            viewMinY,
+            viewMaxY,
+            highlightMeta,
+            null
+          );
         }
       }
     }
@@ -4617,7 +5663,8 @@
       const renderer = createRenderer(canvas, textOverlay);
       const camera = new ViewportCamera();
       const workerClient = new HatWorkerClient('hatWorkerSource');
-      const LEVEL_TILE_COUNTS = [4, 25, 169, 1156, 7921, 54289, 372100, 2550409];
+      const tileClient = new VectorTileClient();
+      const LEVEL_TILE_COUNTS = [4, 25, 169, 1156, 7921, 54289, 372100, 2550409, 17480761];
 
       const ui = {
         slider: document.getElementById('tileCountSlider'),
@@ -4630,6 +5677,9 @@
         btnAdd10: document.getElementById('btnAdd10'),
         btnLevelDown: document.getElementById('btnLevelDown'),
         btnLevelUp: document.getElementById('btnLevelUp'),
+        btnEngineLocal: document.getElementById('btnEngineLocal'),
+        btnEngineServer: document.getElementById('btnEngineServer'),
+        streamStatusText: document.getElementById('streamStatusText'),
         btnGridsAll: document.getElementById('btnGridsAll'),
         btnGridsNone: document.getElementById('btnGridsNone'),
         chkGrids: [
@@ -4857,6 +5907,9 @@
       }
 
       const state = {
+        dataMode: 'local', // 'local' | 'server'
+        serverInfo: null,
+        serverRulesHash: 'none',
         level: 2,
         pendingLevel: 2,
         visibleCount: 169,
@@ -4878,6 +5931,10 @@
         needsRender: false
       };
 
+      function getMaxAllowedLevel() {
+        return state.serverInfo ? state.serverInfo.maxLevel : HatEngine.MAX_LEVEL;
+      }
+
       const metrics = {
         evalCount: 0,
         syncUICount: 0,
@@ -4889,8 +5946,20 @@
         workerActive: true,
         wasmActive: false,
         wasmMemMB: 0,
+        serverAvailable: false,
+        dataMode: 'local',
         maxLevel: HatEngine.MAX_LEVEL,
-        isBusy: () => workerClient.isBusy(),
+        lruTilesCached: 0,
+        lruTilesMax: tileClient.maxLruTiles,
+        lruEvictions: 0,
+        tilesFetched: 0,
+        tilesInFlight: 0,
+        tileBytesReceived: 0,
+        lastTileBuildUs: 0,
+        lastTileZ: 0,
+        visibleTileCount: 0,
+        isBusy: () => (state.dataMode === 'server' ? tileClient.isBusy() : workerClient.isBusy()),
+        setDataMode: (mode, lv, showAll) => setDataMode(mode, lv, showAll),
         backend: renderer.isWebGL2 ? 'webgl2' : 'canvas2d',
         geometry: Geometry,
         hatEngine: HatEngine,
@@ -4898,25 +5967,48 @@
       };
       window.__hatMetrics = metrics;
 
-      if (ui.engineReadout) {
-        ui.engineReadout.textContent = renderer.isWebGL2 ? 'WebGL2 + WASM' : 'Canvas 2D + WASM';
+      function updateEngineReadout() {
+        if (!ui.engineReadout) return;
+        const glTag = renderer.isWebGL2 ? 'WebGL2' : 'Canvas 2D';
+        if (state.dataMode === 'server') {
+          ui.engineReadout.textContent = `${glTag} + Go Tiles`;
+        } else {
+          ui.engineReadout.textContent = glTag + (metrics.wasmActive ? ' + WASM' : ' + Worker (JS)');
+        }
       }
+
+      function updateLoadingPill() {
+        if (!ui.loadingPill) return;
+        const busy = state.dataMode === 'server' ? tileClient.isBusy() : workerClient.isBusy();
+        if (busy && state.dataMode === 'server' && ui.loadingText) {
+          ui.loadingText.textContent = 'Streaming tiles Go...';
+        }
+        ui.loadingPill.classList.toggle('visible', busy);
+      }
+
+      updateEngineReadout();
 
       workerClient.onReady = (active) => {
         metrics.wasmActive = active;
-        if (ui.engineReadout) {
-          ui.engineReadout.textContent =
-            (renderer.isWebGL2 ? 'WebGL2' : 'Canvas 2D') + (active ? ' + WASM' : ' + Worker (JS)');
-        }
+        updateEngineReadout();
       };
 
       renderer.onEvictLevel = (lv) => {
         workerClient.levelCache.delete(lv);
       };
 
-      workerClient.onBusyChange = (busy) => {
-        if (ui.loadingPill) {
-          ui.loadingPill.classList.toggle('visible', busy);
+      workerClient.onBusyChange = () => updateLoadingPill();
+      tileClient.onBusyChange = () => updateLoadingPill();
+      tileClient.onEvictTile = (tile) => renderer.deleteTileGpu(tile);
+      tileClient.onTileReady = () => {
+        metrics.lruTilesCached = tileClient.lruCache.size;
+        metrics.lruEvictions = tileClient.lruEvictions;
+        metrics.tilesFetched = tileClient.tilesFetched;
+        metrics.tilesInFlight = tileClient.inFlight.size + tileClient.queue.length;
+        metrics.tileBytesReceived = tileClient.tileBytesReceived;
+        metrics.lastTileBuildUs = tileClient.lastTileBuildUs;
+        if (state.dataMode === 'server') {
+          requestRender();
         }
       };
 
@@ -4939,11 +6031,13 @@
 
       function recomputeRuleEvaluation() {
         if (!state.levelData) return;
-        const key = `${state.level}:${state.visibleCount}:${state.rulesRevision}`;
+        const prefixTag = state.dataMode === 'server' ? 'srv' : 'loc';
+        const key = `${prefixTag}:${state.level}:${state.visibleCount}:${state.rulesRevision}`;
         if (state.ruleEvalKey === key) return;
 
         if (state.selectionRules.length === 0) {
           state.ruleEvaluation = RuleEngine.createEmptyEvaluation([], state.level, state.visibleCount);
+          state.serverRulesHash = 'none';
           state.ruleEvalKey = key;
           state.requestedEvalKey = key;
           metrics.evalCount += 1;
@@ -4953,10 +6047,35 @@
         if (state.requestedEvalKey === key) return;
         state.requestedEvalKey = key;
 
+        const reqMode = state.dataMode;
         const reqLevel = state.level;
         const reqVisible = state.visibleCount;
         const reqRevision = state.rulesRevision;
         const plainRules = state.selectionRules.map((r) => ({ ...r }));
+
+        if (reqMode === 'server') {
+          tileClient.syncRules(reqLevel, reqVisible, plainRules, key)
+            .then((res) => {
+              if (
+                state.dataMode !== 'server' ||
+                state.level !== reqLevel ||
+                state.visibleCount !== reqVisible ||
+                state.rulesRevision !== reqRevision
+              ) {
+                return;
+              }
+              state.serverRulesHash = res.rulesHash;
+              state.ruleEvaluation = res.evalResult;
+              state.ruleEvalKey = key;
+              metrics.evalCount += 1;
+              metrics.workerEvalMs = res.evalMs;
+              state.lastRulesDomKey = null;
+              renderRulesList();
+              requestRender();
+            })
+            .catch((err) => console.warn('syncRules failed:', err));
+          return;
+        }
 
         workerClient.evaluateRules(
           {
@@ -4967,6 +6086,7 @@
           },
           (evalResult) => {
             if (
+              state.dataMode !== 'local' ||
               state.level !== reqLevel ||
               state.visibleCount !== reqVisible ||
               state.rulesRevision !== reqRevision
@@ -4988,7 +6108,22 @@
       }
 
       function computeVisibleBounds(levelData, count) {
-        if (!levelData || !levelData.boundsPrefix) {
+        if (!levelData) {
+          return { minX: -10, maxX: 10, minY: -10, maxY: 10 };
+        }
+        if (levelData.isServerMeta) {
+          const b = levelData.bounds;
+          const ratio = Math.max(0.0001, Math.min(1, count / Math.max(1, levelData.tileCount)));
+          if (ratio >= 0.9999) return b;
+          const s = Math.sqrt(ratio);
+          return {
+            minX: b.minX * s,
+            maxX: b.maxX * s,
+            minY: b.minY * s,
+            maxY: b.maxY * s
+          };
+        }
+        if (!levelData.boundsPrefix) {
           return { minX: -10, maxX: 10, minY: -10, maxY: 10 };
         }
         const bp = levelData.boundsPrefix;
@@ -5095,7 +6230,7 @@
 
       function renderRulesList() {
         recomputeRuleEvaluation();
-        const domKey = `${state.level}:${state.visibleCount}:${state.rulesRevision}:${state.editingRuleId}`;
+        const domKey = `${state.dataMode}:${state.level}:${state.visibleCount}:${state.rulesRevision}:${state.editingRuleId}`;
         if (state.lastRulesDomKey === domKey) return;
         state.lastRulesDomKey = domKey;
 
@@ -5313,6 +6448,28 @@
       function updateMetaAndGridCounts() {
         if (!state.levelData) return;
         const n = Math.min(state.visibleCount, state.levelData.tileCount);
+        if (state.levelData.isServerMeta) {
+          const lm = state.levelData;
+          const ratio = lm.tileCount > 0 ? n / lm.tileCount : 1;
+          const partial = n < lm.tileCount;
+          const totals = lm.tileMetaTotals;
+          const counts = {
+            H0: partial ? Math.round(totals[0] * ratio) : totals[0],
+            T0: partial ? Math.round(totals[1] * ratio) : totals[1],
+            F0: partial ? Math.round(totals[2] * ratio) : totals[2],
+            P0: partial ? Math.round(totals[3] * ratio) : totals[3]
+          };
+          for (const key of ['H0', 'T0', 'F0', 'P0']) {
+            ui.metaCounts[key].textContent = `${counts[key].toLocaleString('es-AR')} tes.`;
+          }
+          for (let lv = 0; lv <= HatEngine.MAX_GRID_LEVEL; ++lv) {
+            const gFull = lm.gridCounts[lv] || 0;
+            const gVal = partial ? Math.round(gFull * ratio) : gFull;
+            ui.gridCounts[lv].textContent = gVal > 0 ? gVal.toLocaleString('es-AR') : '—';
+          }
+          return;
+        }
+
         const prefix = state.levelData.tileMetaPrefix;
         const pOff = n * 4;
         const counts = {
@@ -5359,13 +6516,21 @@
         ui.maxValue.textContent = `/ ${maxCount.toLocaleString('es-AR')}`;
         ui.levelValue.textContent = String(state.level);
 
+        const maxAllowed = getMaxAllowedLevel();
         ui.btnSub1.disabled = state.visibleCount <= 1;
         ui.btnSub10.disabled = state.visibleCount <= 1;
-        ui.btnAdd1.disabled = state.level >= HatEngine.MAX_LEVEL && state.visibleCount >= maxCount;
-        ui.btnAdd10.disabled = state.level >= HatEngine.MAX_LEVEL && state.visibleCount >= maxCount;
+        ui.btnAdd1.disabled = state.level >= maxAllowed && state.visibleCount >= maxCount;
+        ui.btnAdd10.disabled = state.level >= maxAllowed && state.visibleCount >= maxCount;
         ui.btnLevelDown.disabled = state.level <= 0;
-        ui.btnLevelUp.disabled = state.level >= HatEngine.MAX_LEVEL;
+        ui.btnLevelUp.disabled = state.level >= maxAllowed;
         ui.chkAutoFit.checked = state.autoFit;
+
+        if (ui.btnEngineLocal && ui.btnEngineServer) {
+          ui.btnEngineLocal.classList.toggle('active', state.dataMode === 'local');
+          ui.btnEngineServer.classList.toggle('active', state.dataMode === 'server');
+          ui.btnEngineServer.disabled = !state.serverInfo || !renderer.isWebGL2;
+        }
+        updateEngineReadout();
 
         ui.btnModeMeta.classList.toggle('active', state.colorMode === 'meta');
         ui.btnModeWhite.classList.toggle('active', state.colorMode === 'white');
@@ -5409,28 +6574,92 @@
         requestRender();
       }
 
+      function makeServerLevelData(clamped) {
+        const lm = state.serverInfo && state.serverInfo.levels ? state.serverInfo.levels[clamped] : null;
+        if (!lm) return null;
+        return {
+          isServerMeta: true,
+          level: lm.level,
+          tileCount: lm.tileCount,
+          tileMetaTotals: lm.tileMetaTotals,
+          gridCounts: lm.gridCounts,
+          bounds: lm.bounds,
+          effectiveRadius: lm.effectiveRadius
+        };
+      }
+
       function loadAndApplyLevel(targetLevel, getVisibleFn, shouldAutoFit) {
-        const clamped = Math.max(0, Math.min(HatEngine.MAX_LEVEL, targetLevel));
+        const maxAllowed = getMaxAllowedLevel();
+        const clamped = Math.max(0, Math.min(maxAllowed, targetLevel));
         const token = ++levelLoadToken;
         state.pendingLevel = clamped;
 
-        if (workerClient.levelCache.has(clamped)) {
-          applyLoadedLevel(workerClient.levelCache.get(clamped), clamped, getVisibleFn, shouldAutoFit);
+        if (state.dataMode === 'local' && clamped > HatEngine.MAX_LEVEL && state.serverInfo && renderer.isWebGL2) {
+          state.dataMode = 'server';
+          metrics.dataMode = 'server';
+          state.ruleEvalKey = null;
+          state.requestedEvalKey = null;
+          state.lastRulesDomKey = null;
+          if (ui.streamStatusText) {
+            ui.streamStatusText.textContent = 'Streaming activo (Niv. 8+)';
+          }
+        }
+
+        if (state.dataMode === 'server') {
+          const srvData = makeServerLevelData(clamped);
+          if (srvData) {
+            applyLoadedLevel(srvData, clamped, getVisibleFn, shouldAutoFit);
+            return Promise.resolve();
+          }
+        }
+
+        const localClamped = Math.min(HatEngine.MAX_LEVEL, clamped);
+        state.pendingLevel = localClamped;
+
+        if (workerClient.levelCache.has(localClamped)) {
+          applyLoadedLevel(workerClient.levelCache.get(localClamped), localClamped, getVisibleFn, shouldAutoFit);
           return Promise.resolve();
         }
 
         if (ui.loadingText) {
-          ui.loadingText.textContent = `Generando Nivel ${clamped}...`;
+          ui.loadingText.textContent = `Generando Nivel ${localClamped}...`;
         }
 
-        return workerClient.getLevel(clamped).then((levelData) => {
+        return workerClient.getLevel(localClamped).then((levelData) => {
           if (token !== levelLoadToken) return;
-          applyLoadedLevel(levelData, clamped, getVisibleFn, shouldAutoFit);
+          applyLoadedLevel(levelData, localClamped, getVisibleFn, shouldAutoFit);
         });
       }
 
+      function setDataMode(mode, targetLevel = state.level, showAll = true) {
+        if (mode === 'server' && (!state.serverInfo || !renderer.isWebGL2)) {
+          return Promise.resolve();
+        }
+        const normalized = mode === 'server' ? 'server' : 'local';
+        if (state.dataMode !== normalized) {
+          state.dataMode = normalized;
+          metrics.dataMode = normalized;
+          state.ruleEvalKey = null;
+          state.requestedEvalKey = null;
+          state.lastRulesDomKey = null;
+          if (normalized === 'local') {
+            tileClient.clearAll();
+            metrics.lruTilesCached = 0;
+          }
+          if (ui.streamStatusText) {
+            ui.streamStatusText.textContent = normalized === 'server'
+              ? 'Streaming activo (Niv. 0–8)'
+              : (state.serverInfo ? 'Disponible (Niv. 0–8)' : 'No detectado (solo local)');
+          }
+        }
+        const nextLevel = normalized === 'local'
+          ? Math.max(0, Math.min(HatEngine.MAX_LEVEL, targetLevel))
+          : Math.max(0, Math.min(getMaxAllowedLevel(), targetLevel));
+        return setLevel(nextLevel, showAll);
+      }
+
       function setLevel(newLevel, showAllInLevel = false) {
-        const clamped = Math.max(0, Math.min(HatEngine.MAX_LEVEL, newLevel));
+        const clamped = Math.max(0, Math.min(getMaxAllowedLevel(), newLevel));
         return loadAndApplyLevel(
           clamped,
           (ld) => (showAllInLevel ? ld.tileCount : Math.max(1, Math.min(state.visibleCount, ld.tileCount))),
@@ -5441,9 +6670,10 @@
       function setVisibleCount(newCount) {
         if (!state.levelData) return;
         const target = Math.max(1, Math.round(newCount));
+        const maxAllowed = getMaxAllowedLevel();
 
         let targetLevel = state.level;
-        while (targetLevel < HatEngine.MAX_LEVEL && target > LEVEL_TILE_COUNTS[targetLevel]) {
+        while (targetLevel < maxAllowed && target > LEVEL_TILE_COUNTS[targetLevel]) {
           targetLevel += 1;
         }
 
@@ -5477,15 +6707,46 @@
         if (!state.levelData) return;
         const t0 = performance.now();
         recomputeRuleEvaluation();
-        renderer.render(state.levelData, state.visibleCount, camera, {
-          colorMode: state.colorMode,
-          gridVisible: state.gridVisible,
-          showMetaLabels: state.showMetaLabels,
-          highlightMeta: getActiveHighlight(),
-          selectionRules: state.selectionRules,
-          ruleEvaluation: state.ruleEvaluation,
-          ruleEvalKey: state.ruleEvalKey
-        });
+
+        if (state.dataMode === 'server' && state.levelData.isServerMeta) {
+          const visibleRatio = Math.max(0.0001, Math.min(1, state.visibleCount / Math.max(1, state.levelData.tileCount)));
+          const drawList = tileClient.prepareFrame(
+            camera,
+            renderer.width,
+            renderer.height,
+            state.level,
+            state.levelData,
+            state.serverRulesHash,
+            visibleRatio
+          );
+          metrics.lruTilesCached = tileClient.lruCache.size;
+          metrics.lruEvictions = tileClient.lruEvictions;
+          metrics.tilesFetched = tileClient.tilesFetched;
+          metrics.tilesInFlight = tileClient.inFlight.size + tileClient.queue.length;
+          metrics.tileBytesReceived = tileClient.tileBytesReceived;
+          metrics.lastTileBuildUs = tileClient.lastTileBuildUs;
+          metrics.lastTileZ = tileClient.lastTileZ;
+          metrics.visibleTileCount = tileClient.visibleTileCount;
+
+          renderer.renderStreamedTiles(drawList, camera, {
+            colorMode: state.colorMode,
+            gridVisible: state.gridVisible,
+            showMetaLabels: state.showMetaLabels,
+            highlightMeta: getActiveHighlight(),
+            selectionRules: state.selectionRules
+          });
+        } else {
+          renderer.render(state.levelData, state.visibleCount, camera, {
+            colorMode: state.colorMode,
+            gridVisible: state.gridVisible,
+            showMetaLabels: state.showMetaLabels,
+            highlightMeta: getActiveHighlight(),
+            selectionRules: state.selectionRules,
+            ruleEvaluation: state.ruleEvaluation,
+            ruleEvalKey: state.ruleEvalKey
+          });
+        }
+
         metrics.lastFrameMs = performance.now() - t0;
         metrics.renderCount += 1;
       }
@@ -5640,6 +6901,8 @@
       ui.btnSub10.addEventListener('click', () => setVisibleCount(state.visibleCount - 10));
       ui.btnLevelUp.addEventListener('click', () => setLevel(state.pendingLevel + 1, true));
       ui.btnLevelDown.addEventListener('click', () => setLevel(state.pendingLevel - 1, true));
+      ui.btnEngineLocal.addEventListener('click', () => setDataMode('local', state.pendingLevel, true));
+      ui.btnEngineServer.addEventListener('click', () => setDataMode('server', state.pendingLevel, true));
 
       // Eventos de UI — Grillas de metateselas (niveles 0..4)
       ui.chkGrids.forEach((chk, lv) => {
@@ -5834,6 +7097,32 @@
       renderer.resize();
       renderMetaPreviews();
       loadAndApplyLevel(state.level, (ld) => ld.tileCount, true);
+
+      tileClient.detectServer().then((info) => {
+        if (!info) {
+          if (ui.streamStatusText) {
+            ui.streamStatusText.textContent = 'Sin servidor Go (modo local)';
+          }
+          return;
+        }
+        state.serverInfo = info;
+        metrics.serverAvailable = true;
+        metrics.maxLevel = info.maxLevel;
+        if (ui.streamStatusText) {
+          ui.streamStatusText.textContent = renderer.isWebGL2
+            ? `Disponible (Niv. 0–${info.maxLevel})`
+            : 'Requiere WebGL2';
+        }
+        syncUI();
+
+        try {
+          const params = new URLSearchParams(window.location.search);
+          if (params.get('mode') === 'server' && renderer.isWebGL2) {
+            const reqLv = params.has('level') ? Number(params.get('level')) : state.level;
+            setDataMode('server', Number.isFinite(reqLv) ? reqLv : state.level, true);
+          }
+        } catch (_) {}
+      });
     })();
   </script>
 </body>

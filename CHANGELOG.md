@@ -4,6 +4,29 @@ Este archivo documenta cada paso y funcionalidad agregada en la evolución del v
 
 ---
 
+## Escalón 4 — Servidor en Go con streaming de Vector Tiles y caché LRU en WebGL2 (Nivel 8)
+
+### Objetivo
+Escalar a mapas masivos (**Nivel 8 = `17.480.761` teselas**, superando los 10 millones de teselas) sin materializar el mapa completo en RAM ni en VRAM del navegador, sirviendo dinámicamente únicamente los bloques visibles de la cámara desde un backend en Go.
+
+### Qué se agregó
+1. **Backend en Go con librería estándar sin dependencias externas ([`server/main.go`](server/main.go), [`server/engine.go`](server/engine.go), [`server/rules.go`](server/rules.go), [`server/tile.go`](server/tile.go))**:
+   - Motor jerárquico DAG de sustitución H-T-P-F hasta **Nivel 8 (`17.480.761` teselas; `6.677.056` de Niv. 0, `974.170` de Niv. 1, `142.129` de Niv. 2, `20.737` de Niv. 3, `3.025` de Niv. 4)** inicializado en **~8 ms** sin aplanar los millones de teselas en memoria.
+   - **Poda espacial jerárquica por círculos acotantes** sobre una grilla quadtree `z/x/y` (`BaseTileWorld = 16384`, `z = 0..10`) con formato binario compacto alineado a 4 bytes (**`HVT1`**):
+     - En *zoom* alejado (`z <= 7` en niveles `5..8`), emite polígonos *proxy* multinivel (`stopLevel = 0..4`), macro-grillas y capas de reglas recortadas al *viewport*, manteniendo cada *vector tile* entre **44 KB y 628 KB** y generándolo en **0,5–1,8 ms**.
+     - En *zoom* profundo (`z >= 8`), desciende hasta hojas individuales (*The Hat*), grillas `0..4`, etiquetas `H₀..P₀` y polígonos/textos de reglas.
+   - **Evaluación exacta de reglas en $O(1)$ respecto al nivel (`server/rules.go`)**: precomputa las 4 plantillas canónicas de Nivel 4 (`H₄, T₄, P₄, F₄`) por conjunto de reglas (`RulesHash` SHA-256) para obtener conteos globales bit-exactos en Niveles `5..8` (`T₃`: `1.009 sel.` / `94.846` teselas; `H₁ en T₃`: `3.027 sel.` / `75.675` teselas en Nivel 8) y extracción espacial instantánea por bloque.
+   - Caché LRU en servidor para *vector tiles* (`TileLRU`, 512 entradas / 96 MB) y *rulesets* (`RulesCache`, 64 entradas), además de inyección de bandera `window.__HAT_GO_SERVER__` al servir `index.html` para evitar peticiones 404 en servidores estáticos.
+2. **Cliente WebGL2 Streaming con caché LRU ([index.html](index.html))**:
+   - Nuevo módulo `VectorTileClient` con cola concurrente (`maxConcurrent = 6`), cancelación por `AbortController` de peticiones fuera de cámara, fallback padre-hijo sin parpadeo al hacer *zoom* y **caché LRU de GPU/CPU de 128 tiles** con liberación explícita de VBOs/VAOs WebGL2 al evictar (`deleteTileGpu`).
+   - Quinto *shader* WebGL2 `proxyPolyProg` + renderizado por bloques (`renderStreamedTiles`) con `gl.scissor` exacto por tile y deduplicación por `metaId` en `#textOverlay` para textos que cruzan bordes.
+   - Selector **Fuente de datos** (`Local (WASM)` vs `Servidor Go`) en el panel izquierdo, auto-promoción automática al expandir de Nivel 7 a Nivel 8 con el servidor Go activo, compatibilidad con `?mode=server` y preservación intacta del modo offline/estático hasta Nivel 7.
+3. **Verificación (`server/engine_test.go` + Chrome Headless end-to-end)**:
+   - `go test -v ./...`: todos los tests unitarios y de API HTTP (`/api/info`, `/api/rules`, `/api/tile`, `/favicon.ico`) aprobados en `1.500 s` (conteos exactos de teselas y grillas `0..8`, reglas `Lv4..Lv8`, tiles `HVT1` `z = 1..9` todos `< 630 KB` en `< 2 ms`).
+   - Suite Chrome Headless (`WebGL2 + Go Tiles`): Nivel 8 completo (`17.480.761` teselas) cargado en `1720 ms` totales tras transición Lv4→Lv8, reglas exactas (`3.027 sel.` / `1.009 sel.` en `6.98 ms`), *zoom* profundo hasta hojas individuales (`z = 9`, `0` recálculos de UI/reglas en pan/zoom, `149` tiles cargados, `128/128` en caché con `21` evicciones LRU limpias), textos visibles en Nivel 4 (`549` px) y Nivel 8 (`698` px), modo estático sin servidor verificado con `0` errores WebGL ni de consola.
+
+---
+
 ## Escalón 3 — Motor geométrico y evaluador de reglas en WebAssembly (Nivel 7)
 
 ### Objetivo
