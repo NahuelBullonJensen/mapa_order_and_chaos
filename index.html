@@ -837,6 +837,42 @@
       font-variant-numeric: tabular-nums;
     }
 
+    .loading-pill {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      display: none;
+      align-items: center;
+      gap: 8px;
+      background: rgba(18, 22, 30, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 12px;
+      color: var(--text-primary);
+      box-shadow: var(--shadow);
+      z-index: 20;
+      pointer-events: none;
+    }
+
+    .loading-pill.visible {
+      display: inline-flex;
+    }
+
+    .loading-spinner {
+      width: 12px;
+      height: 12px;
+      border: 2px solid rgba(255, 255, 255, 0.22);
+      border-top-color: #60a5fa;
+      border-radius: 50%;
+      animation: hatSpin 0.7s linear infinite;
+    }
+
+    @keyframes hatSpin {
+      to { transform: rotate(360deg); }
+    }
+
     @media (max-width: 960px) {
       .panel-right {
         top: auto;
@@ -878,7 +914,7 @@
         <h1>The Hat</h1>
         <p>Teselado aperiódico (monotesela)</p>
       </div>
-      <span class="badge">Escalón 1 · WebGL2</span>
+      <span class="badge">Escalón 2 · Worker</span>
     </div>
 
     <div class="divider"></div>
@@ -1237,8 +1273,1066 @@
     <span class="hud-sep"></span>
     <span>Zoom: <span id="zoomReadout" class="hud-strong">100%</span></span>
     <span class="hud-sep"></span>
-    <span>Motor: <span id="engineReadout" class="hud-strong">WebGL2</span></span>
+    <span>Motor: <span id="engineReadout" class="hud-strong">WebGL2 + Worker</span></span>
   </div>
+
+  <div id="loadingPill" class="loading-pill" role="status" aria-live="polite">
+    <span class="loading-spinner" aria-hidden="true"></span>
+    <span id="loadingText">Calculando...</span>
+  </div>
+
+  <script id="hatWorkerSource" type="text/plain">
+    'use strict';
+
+    const HR3 = Math.sqrt(3) / 2;
+    const IDENT = [1, 0, 0, 0, 1, 0];
+    const MAX_LEVEL = 6;
+    const MAX_GRID_LEVEL = 4;
+
+    const pt = (x, y) => ({ x, y });
+    const hexPt = (x, y) => pt(x + 0.5 * y, HR3 * y);
+    const padd = (p, q) => ({ x: p.x + q.x, y: p.y + q.y });
+    const psub = (p, q) => ({ x: p.x - q.x, y: p.y - q.y });
+
+    function inv(T) {
+      const det = T[0] * T[4] - T[1] * T[3];
+      return [
+        T[4] / det,
+        -T[1] / det,
+        (T[1] * T[5] - T[2] * T[4]) / det,
+        -T[3] / det,
+        T[0] / det,
+        (T[2] * T[3] - T[0] * T[5]) / det
+      ];
+    }
+
+    function mul(A, B) {
+      return [
+        A[0] * B[0] + A[1] * B[3],
+        A[0] * B[1] + A[1] * B[4],
+        A[0] * B[2] + A[1] * B[5] + A[2],
+        A[3] * B[0] + A[4] * B[3],
+        A[3] * B[1] + A[4] * B[4],
+        A[3] * B[2] + A[4] * B[5] + A[5]
+      ];
+    }
+
+    function trot(ang) {
+      const c = Math.cos(ang);
+      const s = Math.sin(ang);
+      return [c, -s, 0, s, c, 0];
+    }
+
+    function ttrans(tx, ty) {
+      return [1, 0, tx, 0, 1, ty];
+    }
+
+    function rotAbout(p, ang) {
+      return mul(ttrans(p.x, p.y), mul(trot(ang), ttrans(-p.x, -p.y)));
+    }
+
+    function transPt(M, P) {
+      return pt(M[0] * P.x + M[1] * P.y + M[2], M[3] * P.x + M[4] * P.y + M[5]);
+    }
+
+    function matchSeg(p, q) {
+      return [q.x - p.x, p.y - q.y, p.x, q.y - p.y, q.x - p.x, p.y];
+    }
+
+    function matchTwo(p1, q1, p2, q2) {
+      return mul(matchSeg(p2, q2), inv(matchSeg(p1, q1)));
+    }
+
+    function intersect(p1, q1, p2, q2) {
+      const d = (q2.y - p2.y) * (q1.x - p1.x) - (q2.x - p2.x) * (q1.y - p1.y);
+      const uA = ((q2.x - p2.x) * (p1.y - p2.y) - (q2.y - p2.y) * (p1.x - p2.x)) / d;
+      return pt(p1.x + uA * (q1.x - p1.x), p1.y + uA * (q1.y - p1.y));
+    }
+
+    const HAT_OUTLINE = [
+      hexPt(0, 0), hexPt(-1, -1), hexPt(0, -2), hexPt(2, -2),
+      hexPt(2, -1), hexPt(4, -2), hexPt(5, -1), hexPt(4, 0),
+      hexPt(3, 0), hexPt(2, 2), hexPt(0, 3), hexPt(0, 2),
+      hexPt(-1, 2)
+    ];
+
+    const HAT_N = HAT_OUTLINE.length;
+    const HAT_OX = new Float64Array(HAT_N);
+    const HAT_OY = new Float64Array(HAT_N);
+    let HAT_CX = 0;
+    let HAT_CY = 0;
+    for (let i = 0; i < HAT_N; ++i) {
+      HAT_OX[i] = HAT_OUTLINE[i].x;
+      HAT_OY[i] = HAT_OUTLINE[i].y;
+      HAT_CX += HAT_OUTLINE[i].x;
+      HAT_CY += HAT_OUTLINE[i].y;
+    }
+    HAT_CX /= HAT_N;
+    HAT_CY /= HAT_N;
+
+    const LABEL_CODE = { T: 0, H: 1, H1: 2, F: 3, P: 4 };
+    const META_TYPE_BY_LABEL = { T: 1, H: 0, H1: 0, F: 2, P: 3 };
+    const KIND_CODE = { ANY: 0, H: 1, T: 2, P: 3, F: 4 };
+    const KIND_TO_META_TYPE = [0, 0, 1, 3, 2]; // 1=H->H0(0), 2=T->T0(1), 3=P->P0(3), 4=F->F0(2)
+
+    class HatTile {
+      constructor(label) {
+        this.label = label;
+        this.labelCode = LABEL_CODE[label];
+        this.metaTypeCode = META_TYPE_BY_LABEL[label];
+        this.isLeaf = true;
+      }
+    }
+
+    class MetaTile {
+      constructor(shape, width, metaLevel = -1, metaKind = null) {
+        this.shape = shape;
+        this.width = width;
+        this.metaLevel = metaLevel;
+        this.metaKind = metaKind;
+        this.metaKindCode = metaKind ? KIND_CODE[metaKind] : 0;
+        this.children = [];
+        this.isLeaf = false;
+      }
+
+      addChild(T, geom) {
+        this.children.push({ T, geom });
+      }
+
+      evalChild(n, i) {
+        return transPt(this.children[n].T, this.children[n].geom.shape[i]);
+      }
+
+      recentre() {
+        let cx = 0;
+        let cy = 0;
+        for (const p of this.shape) {
+          cx += p.x;
+          cy += p.y;
+        }
+        cx /= this.shape.length;
+        cy /= this.shape.length;
+        const tr = pt(-cx, -cy);
+        for (let i = 0; i < this.shape.length; ++i) {
+          this.shape[i] = padd(this.shape[i], tr);
+        }
+        const M = ttrans(-cx, -cy);
+        for (const ch of this.children) {
+          ch.T = mul(M, ch.T);
+        }
+      }
+    }
+
+    const H1_hat = new HatTile('H1');
+    const H_hat = new HatTile('H');
+    const T_hat = new HatTile('T');
+    const P_hat = new HatTile('P');
+    const F_hat = new HatTile('F');
+
+    function createBaseMetatiles() {
+      const H_outline = [
+        pt(0, 0), pt(4, 0), pt(4.5, HR3),
+        pt(2.5, 5 * HR3), pt(1.5, 5 * HR3), pt(-0.5, HR3)
+      ];
+      const H_init = new MetaTile(H_outline, 2, 0, 'H');
+      H_init.addChild(matchTwo(HAT_OUTLINE[5], HAT_OUTLINE[7], H_outline[5], H_outline[0]), H_hat);
+      H_init.addChild(matchTwo(HAT_OUTLINE[9], HAT_OUTLINE[11], H_outline[1], H_outline[2]), H_hat);
+      H_init.addChild(matchTwo(HAT_OUTLINE[5], HAT_OUTLINE[7], H_outline[3], H_outline[4]), H_hat);
+      H_init.addChild(
+        mul(ttrans(2.5, HR3), mul([-0.5, -HR3, 0, HR3, -0.5, 0], [0.5, 0, 0, 0, -0.5, 0])),
+        H1_hat
+      );
+      H_init.recentre();
+
+      const T_outline = [pt(0, 0), pt(3, 0), pt(1.5, 3 * HR3)];
+      const T_init = new MetaTile(T_outline, 2, 0, 'T');
+      T_init.addChild([0.5, 0, 0.5, 0, 0.5, HR3], T_hat);
+      T_init.recentre();
+
+      const P_outline = [pt(0, 0), pt(4, 0), pt(3, 2 * HR3), pt(-1, 2 * HR3)];
+      const P_init = new MetaTile(P_outline, 2, 0, 'P');
+      P_init.addChild([0.5, 0, 1.5, 0, 0.5, HR3], P_hat);
+      P_init.addChild(
+        mul(ttrans(0, 2 * HR3), mul([0.5, HR3, 0, -HR3, 0.5, 0], [0.5, 0, 0, 0, 0.5, 0])),
+        P_hat
+      );
+      P_init.recentre();
+
+      const F_outline = [pt(0, 0), pt(3, 0), pt(3.5, HR3), pt(3, 2 * HR3), pt(-1, 2 * HR3)];
+      const F_init = new MetaTile(F_outline, 2, 0, 'F');
+      F_init.addChild([0.5, 0, 1.5, 0, 0.5, HR3], F_hat);
+      F_init.addChild(
+        mul(ttrans(0, 2 * HR3), mul([0.5, HR3, 0, -HR3, 0.5, 0], [0.5, 0, 0, 0, 0.5, 0])),
+        F_hat
+      );
+      F_init.recentre();
+
+      return [H_init, T_init, P_init, F_init];
+    }
+
+    const PATCH_RULES = [
+      ['H'],
+      [0, 0, 'P', 2],
+      [1, 0, 'H', 2],
+      [2, 0, 'P', 2],
+      [3, 0, 'H', 2],
+      [4, 4, 'P', 2],
+      [0, 4, 'F', 3],
+      [2, 4, 'F', 3],
+      [4, 1, 3, 2, 'F', 0],
+      [8, 3, 'H', 0],
+      [9, 2, 'P', 0],
+      [10, 2, 'H', 0],
+      [11, 4, 'P', 2],
+      [12, 0, 'H', 2],
+      [13, 0, 'F', 3],
+      [14, 2, 'F', 1],
+      [15, 3, 'H', 4],
+      [8, 2, 'F', 1],
+      [17, 3, 'H', 0],
+      [18, 2, 'P', 0],
+      [19, 2, 'H', 2],
+      [20, 4, 'F', 3],
+      [20, 0, 'P', 2],
+      [22, 0, 'H', 2],
+      [23, 4, 'F', 3],
+      [23, 0, 'F', 3],
+      [16, 0, 'P', 2],
+      [9, 4, 0, 2, 'T', 2],
+      [4, 0, 'F', 3]
+    ];
+
+    function constructPatch(H, T, P, F) {
+      const ret = new MetaTile([], H.width);
+      const shapes = { H, T, P, F };
+
+      for (const r of PATCH_RULES) {
+        if (r.length === 1) {
+          ret.addChild(IDENT, shapes[r[0]]);
+        } else if (r.length === 4) {
+          const poly = ret.children[r[0]].geom.shape;
+          const Tr = ret.children[r[0]].T;
+          const Ppt = transPt(Tr, poly[(r[1] + 1) % poly.length]);
+          const Qpt = transPt(Tr, poly[r[1]]);
+          const nshp = shapes[r[2]];
+          const npoly = nshp.shape;
+          ret.addChild(matchTwo(npoly[r[3]], npoly[(r[3] + 1) % npoly.length], Ppt, Qpt), nshp);
+        } else {
+          const chP = ret.children[r[0]];
+          const chQ = ret.children[r[2]];
+          const Ppt = transPt(chQ.T, chQ.geom.shape[r[3]]);
+          const Qpt = transPt(chP.T, chP.geom.shape[r[1]]);
+          const nshp = shapes[r[4]];
+          const npoly = nshp.shape;
+          ret.addChild(matchTwo(npoly[r[5]], npoly[(r[5] + 1) % npoly.length], Ppt, Qpt), nshp);
+        }
+      }
+      return ret;
+    }
+
+    function constructMetatiles(patch, nextLevel) {
+      const bps1 = patch.evalChild(8, 2);
+      const bps2 = patch.evalChild(21, 2);
+      const rbps = transPt(rotAbout(bps1, -2.0 * Math.PI / 3.0), bps2);
+
+      const p72 = patch.evalChild(7, 2);
+      const p252 = patch.evalChild(25, 2);
+
+      const llc = intersect(bps1, rbps, patch.evalChild(6, 2), p72);
+      let w = psub(patch.evalChild(6, 2), llc);
+
+      const new_H_outline = [llc, bps1];
+      w = transPt(trot(-Math.PI / 3), w);
+      new_H_outline.push(padd(new_H_outline[1], w));
+      new_H_outline.push(patch.evalChild(14, 2));
+      w = transPt(trot(-Math.PI / 3), w);
+      new_H_outline.push(psub(new_H_outline[3], w));
+      new_H_outline.push(patch.evalChild(6, 2));
+
+      const new_H = new MetaTile(new_H_outline, patch.width * 2, nextLevel, 'H');
+      for (const ch of [0, 9, 16, 27, 26, 6, 1, 8, 10, 15]) {
+        new_H.addChild(patch.children[ch].T, patch.children[ch].geom);
+      }
+
+      const new_P_outline = [p72, padd(p72, psub(bps1, llc)), bps1, llc];
+      const new_P = new MetaTile(new_P_outline, patch.width * 2, nextLevel, 'P');
+      for (const ch of [7, 2, 3, 4, 28]) {
+        new_P.addChild(patch.children[ch].T, patch.children[ch].geom);
+      }
+
+      const new_F_outline = [
+        bps2,
+        patch.evalChild(24, 2),
+        patch.evalChild(25, 0),
+        p252,
+        padd(p252, psub(llc, bps1))
+      ];
+      const new_F = new MetaTile(new_F_outline, patch.width * 2, nextLevel, 'F');
+      for (const ch of [21, 20, 22, 23, 24, 25]) {
+        new_F.addChild(patch.children[ch].T, patch.children[ch].geom);
+      }
+
+      const AAA = new_H_outline[2];
+      const BBB = padd(new_H_outline[1], psub(new_H_outline[4], new_H_outline[5]));
+      const CCC = transPt(rotAbout(BBB, -Math.PI / 3), AAA);
+      const new_T_outline = [BBB, CCC, AAA];
+      const new_T = new MetaTile(new_T_outline, patch.width * 2, nextLevel, 'T');
+      new_T.addChild(patch.children[11].T, patch.children[11].geom);
+
+      new_H.recentre();
+      new_P.recentre();
+      new_F.recentre();
+      new_T.recentre();
+
+      return [new_H, new_T, new_P, new_F];
+    }
+
+    const metaCache = [createBaseMetatiles()];
+    const workerLevelCache = new Map();
+
+    function ensureMetaLevel(level) {
+      const clamped = Math.max(0, Math.min(MAX_LEVEL, level));
+      while (metaCache.length <= clamped) {
+        const prev = metaCache[metaCache.length - 1];
+        const nextLevel = metaCache.length;
+        const patch = constructPatch(prev[0], prev[1], prev[2], prev[3]);
+        metaCache.push(constructMetatiles(patch, nextLevel));
+      }
+      return metaCache[clamped];
+    }
+
+    function countSubtreeDAG(root) {
+      const memo = new Map();
+      function visit(node) {
+        if (memo.has(node)) return memo.get(node);
+        const res = {
+          tiles: 0,
+          metaCounts: new Int32Array(5),
+          metaVerts: new Int32Array(5)
+        };
+        if (node.isLeaf) {
+          res.tiles = 1;
+          memo.set(node, res);
+          return res;
+        }
+        const lv = node.metaLevel;
+        if (lv >= 0 && lv <= MAX_GRID_LEVEL && node.shape.length > 0) {
+          res.metaCounts[lv] += 1;
+          res.metaVerts[lv] += node.shape.length;
+        }
+        for (let i = 0; i < node.children.length; ++i) {
+          const chRes = visit(node.children[i].geom);
+          res.tiles += chRes.tiles;
+          for (let k = 0; k < 5; ++k) {
+            res.metaCounts[k] += chRes.metaCounts[k];
+            res.metaVerts[k] += chRes.metaVerts[k];
+          }
+        }
+        memo.set(node, res);
+        return res;
+      }
+      return visit(root);
+    }
+
+    const scratchX = new Float64Array(8);
+    const scratchY = new Float64Array(8);
+
+    function writeConvexTextGeomFlat(nv, centroids, cOff, ec, ecOff) {
+      let area2 = 0;
+      let cx = 0;
+      let cy = 0;
+      for (let i = 0; i < nv; ++i) {
+        const j = (i + 1) % nv;
+        const x0 = scratchX[i];
+        const y0 = scratchY[i];
+        const x1 = scratchX[j];
+        const y1 = scratchY[j];
+        const cross = x0 * y1 - x1 * y0;
+        area2 += cross;
+        cx += (x0 + x1) * cross;
+        cy += (y0 + y1) * cross;
+      }
+      if (Math.abs(area2) > 1e-9) {
+        cx /= 3 * area2;
+        cy /= 3 * area2;
+      } else {
+        cx = 0;
+        cy = 0;
+        for (let i = 0; i < nv; ++i) {
+          cx += scratchX[i];
+          cy += scratchY[i];
+        }
+        cx /= nv;
+        cy /= nv;
+      }
+      centroids[cOff] = cx;
+      centroids[cOff + 1] = cy;
+
+      for (let i = 0; i < nv; ++i) {
+        const j = (i + 1) % nv;
+        const x0 = scratchX[i];
+        const y0 = scratchY[i];
+        const dx = scratchX[j] - x0;
+        const dy = scratchY[j] - y0;
+        const len = Math.hypot(dx, dy);
+        const p = ecOff + i * 3;
+        if (len < 1e-9) {
+          ec[p] = 0;
+          ec[p + 1] = 0;
+          ec[p + 2] = Infinity;
+        } else {
+          const nx = -dy / len;
+          const ny = dx / len;
+          ec[p] = Math.abs(nx);
+          ec[p + 1] = Math.abs(ny);
+          ec[p + 2] = Math.abs((cx - x0) * nx + (cy - y0) * ny);
+        }
+      }
+    }
+
+    function buildAndPackLevel(level) {
+      const tStart = performance.now();
+      const clamped = Math.max(0, Math.min(MAX_LEVEL, level));
+      const [rootH] = ensureMetaLevel(clamped);
+      const totals = countSubtreeDAG(rootH);
+      const N = totals.tiles;
+
+      const rawMat = new Float64Array(N * 6);
+      const rawCx = new Float64Array(N);
+      const rawCy = new Float64Array(N);
+      const rawBbox = new Float32Array(N * 4);
+      const rawLabel = new Uint8Array(N);
+      const rawMetaType = new Uint8Array(N);
+      const rawAnc = new Int32Array(N * 5);
+
+      const metas = [];
+      const metaCursors = new Int32Array(5);
+      const vertCursors = new Int32Array(5);
+      for (let lv = 0; lv <= MAX_GRID_LEVEL; ++lv) {
+        const M = totals.metaCounts[lv];
+        const TV = totals.metaVerts[lv];
+        const maxTileIndex = new Int32Array(M);
+        maxTileIndex.fill(-1);
+        metas.push({
+          count: M,
+          kind: new Uint8Array(M),
+          ancestorKinds: new Uint8Array(M * 5),
+          vertOffsets: new Int32Array(M + 1),
+          verts: new Float32Array(TV * 2),
+          centroids: new Float32Array(M * 2),
+          bboxes: new Float32Array(M * 4),
+          edgeConstraints: new Float32Array(TV * 3),
+          maxTileIndex
+        });
+      }
+
+      const ancMetaIds = new Int32Array(5);
+      ancMetaIds.fill(-1);
+      const ancKinds = new Uint8Array(MAX_LEVEL + 1);
+      let tileCursor = 0;
+
+      function collect(node, m0, m1, m2, m3, m4, m5) {
+        if (node.isLeaf) {
+          const t = tileCursor++;
+          const mo = t * 6;
+          rawMat[mo] = m0;
+          rawMat[mo + 1] = m1;
+          rawMat[mo + 2] = m2;
+          rawMat[mo + 3] = m3;
+          rawMat[mo + 4] = m4;
+          rawMat[mo + 5] = m5;
+
+          rawCx[t] = m0 * HAT_CX + m1 * HAT_CY + m2;
+          rawCy[t] = m3 * HAT_CX + m4 * HAT_CY + m5;
+
+          let minX = Infinity;
+          let maxX = -Infinity;
+          let minY = Infinity;
+          let maxY = -Infinity;
+          for (let i = 0; i < HAT_N; ++i) {
+            const ox = HAT_OX[i];
+            const oy = HAT_OY[i];
+            const vx = m0 * ox + m1 * oy + m2;
+            const vy = m3 * ox + m4 * oy + m5;
+            if (vx < minX) minX = vx;
+            if (vx > maxX) maxX = vx;
+            if (vy < minY) minY = vy;
+            if (vy > maxY) maxY = vy;
+          }
+          const bo = t * 4;
+          rawBbox[bo] = minX;
+          rawBbox[bo + 1] = maxX;
+          rawBbox[bo + 2] = minY;
+          rawBbox[bo + 3] = maxY;
+
+          rawLabel[t] = node.labelCode;
+          rawMetaType[t] = node.metaTypeCode;
+
+          const ao = t * 5;
+          rawAnc[ao] = ancMetaIds[0];
+          rawAnc[ao + 1] = ancMetaIds[1];
+          rawAnc[ao + 2] = ancMetaIds[2];
+          rawAnc[ao + 3] = ancMetaIds[3];
+          rawAnc[ao + 4] = ancMetaIds[4];
+          return;
+        }
+
+        const lv = node.metaLevel;
+        let addedMeta = false;
+        let addedKind = false;
+
+        if (lv >= 0 && lv <= MAX_LEVEL && node.metaKindCode !== 0) {
+          ancKinds[lv] = node.metaKindCode;
+          addedKind = true;
+        }
+
+        if (lv >= 0 && lv <= MAX_GRID_LEVEL && node.shape.length > 0) {
+          const metaObj = metas[lv];
+          const mIdx = metaCursors[lv]++;
+          const vStart = vertCursors[lv];
+          const nv = node.shape.length;
+          vertCursors[lv] = vStart + nv;
+
+          metaObj.kind[mIdx] = node.metaKindCode;
+          const ako = mIdx * 5;
+          metaObj.ancestorKinds[ako] = ancKinds[0];
+          metaObj.ancestorKinds[ako + 1] = ancKinds[1];
+          metaObj.ancestorKinds[ako + 2] = ancKinds[2];
+          metaObj.ancestorKinds[ako + 3] = ancKinds[3];
+          metaObj.ancestorKinds[ako + 4] = ancKinds[4];
+
+          metaObj.vertOffsets[mIdx] = vStart;
+          metaObj.vertOffsets[mIdx + 1] = vStart + nv;
+
+          let minX = Infinity;
+          let maxX = -Infinity;
+          let minY = Infinity;
+          let maxY = -Infinity;
+          const verts = metaObj.verts;
+          for (let i = 0; i < nv; ++i) {
+            const p = node.shape[i];
+            const vx = m0 * p.x + m1 * p.y + m2;
+            const vy = m3 * p.x + m4 * p.y + m5;
+            scratchX[i] = vx;
+            scratchY[i] = vy;
+            const vo = (vStart + i) * 2;
+            verts[vo] = vx;
+            verts[vo + 1] = vy;
+            if (vx < minX) minX = vx;
+            if (vx > maxX) maxX = vx;
+            if (vy < minY) minY = vy;
+            if (vy > maxY) maxY = vy;
+          }
+          const mbo = mIdx * 4;
+          metaObj.bboxes[mbo] = minX;
+          metaObj.bboxes[mbo + 1] = maxX;
+          metaObj.bboxes[mbo + 2] = minY;
+          metaObj.bboxes[mbo + 3] = maxY;
+
+          writeConvexTextGeomFlat(
+            nv,
+            metaObj.centroids,
+            mIdx * 2,
+            metaObj.edgeConstraints,
+            vStart * 3
+          );
+
+          ancMetaIds[lv] = mIdx;
+          addedMeta = true;
+        }
+
+        const chList = node.children;
+        for (let i = 0; i < chList.length; ++i) {
+          const ch = chList[i];
+          const c = ch.T;
+          collect(
+            ch.geom,
+            m0 * c[0] + m1 * c[3],
+            m0 * c[1] + m1 * c[4],
+            m0 * c[2] + m1 * c[5] + m2,
+            m3 * c[0] + m4 * c[3],
+            m3 * c[1] + m4 * c[4],
+            m3 * c[2] + m4 * c[5] + m5
+          );
+        }
+
+        if (addedMeta) ancMetaIds[lv] = -1;
+        if (addedKind) ancKinds[lv] = 0;
+      }
+
+      collect(rootH, 1, 0, 0, 0, 1, 0);
+
+      let gcx = 0;
+      let gcy = 0;
+      for (let i = 0; i < N; ++i) {
+        gcx += rawCx[i];
+        gcy += rawCy[i];
+      }
+      gcx /= N;
+      gcy /= N;
+
+      const dist = new Float64Array(N);
+      const ang = new Float64Array(N);
+      const perm = new Int32Array(N);
+      for (let i = 0; i < N; ++i) {
+        const dx = rawCx[i] - gcx;
+        const dy = rawCy[i] - gcy;
+        dist[i] = Math.hypot(dx, dy);
+        ang[i] = Math.atan2(dy, dx);
+        perm[i] = i;
+      }
+
+      perm.sort((a, b) => {
+        const diff = dist[a] - dist[b];
+        if (Math.abs(diff) > 1e-4) return diff;
+        return ang[a] - ang[b];
+      });
+
+      const firstSrc = perm[0];
+      const anchorX = rawCx[firstSrc];
+      const anchorY = rawCy[firstSrc];
+
+      const tileInstances = new Float32Array(N * 8);
+      const tileAncestors = new Int32Array(N * 5);
+      const tileMetaPrefix = new Int32Array((N + 1) * 4);
+      const boundsPrefix = new Float32Array((N + 1) * 4);
+      boundsPrefix[0] = Infinity;
+      boundsPrefix[1] = -Infinity;
+      boundsPrefix[2] = Infinity;
+      boundsPrefix[3] = -Infinity;
+
+      for (let idx = 0; idx < N; ++idx) {
+        const src = perm[idx];
+        const mo = src * 6;
+        const instOff = idx * 8;
+        tileInstances[instOff] = rawMat[mo];
+        tileInstances[instOff + 1] = rawMat[mo + 1];
+        tileInstances[instOff + 2] = rawMat[mo + 2] - anchorX;
+        tileInstances[instOff + 3] = rawMat[mo + 3];
+        tileInstances[instOff + 4] = rawMat[mo + 4];
+        tileInstances[instOff + 5] = rawMat[mo + 5] - anchorY;
+        tileInstances[instOff + 6] = rawLabel[src];
+        const mCode = rawMetaType[src];
+        tileInstances[instOff + 7] = mCode;
+
+        const srcAo = src * 5;
+        const dstAo = idx * 5;
+        for (let lv = 0; lv <= MAX_GRID_LEVEL; ++lv) {
+          const mid = rawAnc[srcAo + lv];
+          tileAncestors[dstAo + lv] = mid;
+          if (mid >= 0) {
+            metas[lv].maxTileIndex[mid] = idx;
+          }
+        }
+
+        const pPrev = idx * 4;
+        const pNext = (idx + 1) * 4;
+        tileMetaPrefix[pNext] = tileMetaPrefix[pPrev];
+        tileMetaPrefix[pNext + 1] = tileMetaPrefix[pPrev + 1];
+        tileMetaPrefix[pNext + 2] = tileMetaPrefix[pPrev + 2];
+        tileMetaPrefix[pNext + 3] = tileMetaPrefix[pPrev + 3];
+        tileMetaPrefix[pNext + mCode] += 1;
+
+        const bo = src * 4;
+        boundsPrefix[pNext] = Math.min(boundsPrefix[pPrev], rawBbox[bo] - anchorX);
+        boundsPrefix[pNext + 1] = Math.max(boundsPrefix[pPrev + 1], rawBbox[bo + 1] - anchorX);
+        boundsPrefix[pNext + 2] = Math.min(boundsPrefix[pPrev + 2], rawBbox[bo + 2] - anchorY);
+        boundsPrefix[pNext + 3] = Math.max(boundsPrefix[pPrev + 3], rawBbox[bo + 3] - anchorY);
+      }
+
+      const gridLevels = [];
+      for (let lv = 0; lv <= MAX_GRID_LEVEL; ++lv) {
+        const metaObj = metas[lv];
+        const M = metaObj.count;
+        const centroids = metaObj.centroids;
+        const bboxes = metaObj.bboxes;
+        const verts = metaObj.verts;
+
+        for (let i = 0; i < M; ++i) {
+          centroids[i * 2] -= anchorX;
+          centroids[i * 2 + 1] -= anchorY;
+          const bo = i * 4;
+          bboxes[bo] -= anchorX;
+          bboxes[bo + 1] -= anchorX;
+          bboxes[bo + 2] -= anchorY;
+          bboxes[bo + 3] -= anchorY;
+        }
+        for (let j = 0; j < verts.length; j += 2) {
+          verts[j] -= anchorX;
+          verts[j + 1] -= anchorY;
+        }
+
+        const order = new Int32Array(M);
+        for (let i = 0; i < M; ++i) order[i] = i;
+        const maxTileArr = metaObj.maxTileIndex;
+        order.sort((a, b) => (maxTileArr[a] - maxTileArr[b]) || (a - b));
+
+        const sortedMaxTileIndex = new Int32Array(M);
+        const edgePrefixCounts = new Int32Array(M);
+        const vertOffsets = metaObj.vertOffsets;
+        const totalEdges = vertOffsets[M];
+        const segments = new Float32Array(totalEdges * 5);
+
+        let edgeCount = 0;
+        let segPtr = 0;
+        for (let k = 0; k < M; ++k) {
+          const mId = order[k];
+          sortedMaxTileIndex[k] = maxTileArr[mId];
+          const vStart = vertOffsets[mId];
+          const vEnd = vertOffsets[mId + 1];
+          const nv = vEnd - vStart;
+          const metaCode = lv === 0 ? KIND_TO_META_TYPE[metaObj.kind[mId]] : 0;
+
+          for (let e = 0; e < nv; ++e) {
+            const ne = (e + 1) % nv;
+            const i0 = (vStart + e) * 2;
+            const i1 = (vStart + ne) * 2;
+            segments[segPtr++] = verts[i0];
+            segments[segPtr++] = verts[i0 + 1];
+            segments[segPtr++] = verts[i1];
+            segments[segPtr++] = verts[i1 + 1];
+            segments[segPtr++] = metaCode;
+            edgeCount += 1;
+          }
+          edgePrefixCounts[k] = edgeCount;
+        }
+
+        gridLevels.push({
+          sortedMaxTileIndex,
+          edgePrefixCounts,
+          segments
+        });
+      }
+
+      const m0Obj = metas[0];
+      const M0 = m0Obj.count;
+      const baseTypeCode = new Uint8Array(M0);
+      for (let i = 0; i < M0; ++i) {
+        baseTypeCode[i] = KIND_TO_META_TYPE[m0Obj.kind[i]];
+      }
+      const baseMetaOverlay = {
+        count: M0,
+        centroids: new Float32Array(m0Obj.centroids),
+        bboxes: new Float32Array(m0Obj.bboxes),
+        typeCode: baseTypeCode,
+        maxTileIndex: new Int32Array(m0Obj.maxTileIndex)
+      };
+
+      workerLevelCache.set(clamped, {
+        tileCount: N,
+        tileAncestors,
+        metas
+      });
+
+      const transferList = [
+        tileInstances.buffer,
+        tileMetaPrefix.buffer,
+        boundsPrefix.buffer,
+        baseMetaOverlay.centroids.buffer,
+        baseMetaOverlay.bboxes.buffer,
+        baseMetaOverlay.typeCode.buffer,
+        baseMetaOverlay.maxTileIndex.buffer
+      ];
+      for (let lv = 0; lv <= MAX_GRID_LEVEL; ++lv) {
+        transferList.push(
+          gridLevels[lv].sortedMaxTileIndex.buffer,
+          gridLevels[lv].edgePrefixCounts.buffer,
+          gridLevels[lv].segments.buffer
+        );
+      }
+
+      let transferredBytes = 0;
+      for (let i = 0; i < transferList.length; ++i) {
+        transferredBytes += transferList[i].byteLength;
+      }
+
+      return {
+        payload: {
+          level: clamped,
+          tileCount: N,
+          tileInstances,
+          tileMetaPrefix,
+          boundsPrefix,
+          gridLevels,
+          baseMetaOverlay,
+          buildMs: performance.now() - tStart,
+          transferredBytes
+        },
+        transferList
+      };
+    }
+
+    function evaluateRulesInWorker(level, visibleCount, rules, evalKey) {
+      const tStart = performance.now();
+      let cached = workerLevelCache.get(level);
+      if (!cached) {
+        buildAndPackLevel(level);
+        cached = workerLevelCache.get(level);
+      }
+
+      const ordered = rules.slice().sort((a, b) => (a.layer - b.layer) || (a.zOrder - b.zOrder));
+      const nRules = ordered.length;
+      const count = Math.min(visibleCount, cached.tileCount);
+      const metas = cached.metas;
+
+      const metaTopRule = [];
+      const effWon = [];
+      for (let lv = 0; lv <= MAX_GRID_LEVEL; ++lv) {
+        const arr = new Int32Array(metas[lv].count);
+        arr.fill(-1);
+        metaTopRule.push(arr);
+        effWon.push(new Uint8Array(metas[lv].count));
+      }
+
+      const rawCounts = new Int32Array(nRules);
+      const effCounts = new Int32Array(nRules);
+      const effectiveTileCounts = new Int32Array(nRules);
+
+      for (let rIdx = 0; rIdx < nRules; ++rIdx) {
+        const rule = ordered[rIdx];
+        if (!rule.enabled) continue;
+        const mObj = metas[rule.targetLevel];
+        if (!mObj) continue;
+
+        const targetKindCode = KIND_CODE[rule.targetKind] || 0;
+        const hasParent = rule.parentLevel !== null && rule.parentLevel !== undefined;
+        const pLv = hasParent ? rule.parentLevel : -1;
+        const pKindCode = hasParent ? (KIND_CODE[rule.parentKind] || 0) : 0;
+
+        const topArr = metaTopRule[rule.targetLevel];
+        const maxTileArr = mObj.maxTileIndex;
+        const kindArr = mObj.kind;
+        const ancKindsArr = mObj.ancestorKinds;
+        const M = mObj.count;
+
+        for (let i = 0; i < M; ++i) {
+          if (maxTileArr[i] >= count) continue;
+          if (targetKindCode !== 0 && kindArr[i] !== targetKindCode) continue;
+          if (hasParent) {
+            const ak = ancKindsArr[i * 5 + pLv];
+            if (ak === 0) continue;
+            if (pKindCode !== 0 && ak !== pKindCode) continue;
+          }
+          rawCounts[rIdx] += 1;
+          topArr[i] = rIdx;
+        }
+      }
+
+      const tileAnc = cached.tileAncestors;
+      for (let tIdx = 0; tIdx < count; ++tIdx) {
+        const ao = tIdx * 5;
+        let bestRuleIdx = -1;
+        for (let lv = 0; lv <= MAX_GRID_LEVEL; ++lv) {
+          const mid = tileAnc[ao + lv];
+          if (mid >= 0) {
+            const rIdx = metaTopRule[lv][mid];
+            if (rIdx > bestRuleIdx) bestRuleIdx = rIdx;
+          }
+        }
+        if (bestRuleIdx >= 0) {
+          effectiveTileCounts[bestRuleIdx] += 1;
+          const winLv = ordered[bestRuleIdx].targetLevel;
+          const winMid = tileAnc[ao + winLv];
+          if (winMid >= 0 && effWon[winLv][winMid] === 0) {
+            effWon[winLv][winMid] = 1;
+            effCounts[bestRuleIdx] += 1;
+          }
+        }
+      }
+
+      const ruleMetaIds = new Array(nRules);
+      const writePos = new Int32Array(nRules);
+      for (let rIdx = 0; rIdx < nRules; ++rIdx) {
+        ruleMetaIds[rIdx] = effCounts[rIdx] > 0 ? new Int32Array(effCounts[rIdx]) : null;
+      }
+
+      for (let lv = 0; lv <= MAX_GRID_LEVEL; ++lv) {
+        const won = effWon[lv];
+        const topArr = metaTopRule[lv];
+        const M = metas[lv].count;
+        for (let mId = 0; mId < M; ++mId) {
+          if (won[mId] === 1) {
+            const rIdx = topArr[mId];
+            if (rIdx >= 0) {
+              ruleMetaIds[rIdx][writePos[rIdx]++] = mId;
+            }
+          }
+        }
+      }
+
+      const transferList = [];
+      const entries = [];
+
+      for (let rIdx = 0; rIdx < nRules; ++rIdx) {
+        const rule = ordered[rIdx];
+        const rawCount = rawCounts[rIdx];
+        const effectiveCount = effCounts[rIdx];
+        const coveredCount = Math.max(0, rawCount - effectiveCount);
+        const ids = ruleMetaIds[rIdx];
+
+        let polyVerts = null;
+        let edgeSegs = null;
+        let textMeta = null;
+
+        if (rule.enabled && effectiveCount > 0 && ids) {
+          const mObj = metas[rule.targetLevel];
+          const vertOffsets = mObj.vertOffsets;
+          const verts = mObj.verts;
+
+          if (rule.fillOpacity > 0) {
+            let totalTris = 0;
+            let totalEdges = 0;
+            for (let i = 0; i < effectiveCount; ++i) {
+              const mId = ids[i];
+              const nv = vertOffsets[mId + 1] - vertOffsets[mId];
+              if (nv >= 3) {
+                totalTris += nv - 2;
+                totalEdges += nv;
+              }
+            }
+            if (totalTris > 0) {
+              polyVerts = new Float32Array(totalTris * 6);
+              edgeSegs = new Float32Array(totalEdges * 5);
+              let tPtr = 0;
+              let ePtr = 0;
+              for (let i = 0; i < effectiveCount; ++i) {
+                const mId = ids[i];
+                const vStart = vertOffsets[mId];
+                const vEnd = vertOffsets[mId + 1];
+                const nv = vEnd - vStart;
+                if (nv < 3) continue;
+                const x0 = verts[vStart * 2];
+                const y0 = verts[vStart * 2 + 1];
+                for (let k = 1; k + 1 < nv; ++k) {
+                  polyVerts[tPtr++] = x0;
+                  polyVerts[tPtr++] = y0;
+                  polyVerts[tPtr++] = verts[(vStart + k) * 2];
+                  polyVerts[tPtr++] = verts[(vStart + k) * 2 + 1];
+                  polyVerts[tPtr++] = verts[(vStart + k + 1) * 2];
+                  polyVerts[tPtr++] = verts[(vStart + k + 1) * 2 + 1];
+                }
+                for (let e = 0; e < nv; ++e) {
+                  const ne = (e + 1) % nv;
+                  edgeSegs[ePtr++] = verts[(vStart + e) * 2];
+                  edgeSegs[ePtr++] = verts[(vStart + e) * 2 + 1];
+                  edgeSegs[ePtr++] = verts[(vStart + ne) * 2];
+                  edgeSegs[ePtr++] = verts[(vStart + ne) * 2 + 1];
+                  edgeSegs[ePtr++] = 0;
+                }
+              }
+              transferList.push(polyVerts.buffer, edgeSegs.buffer);
+            }
+          }
+
+          if (rule.labelText) {
+            let totalEcVerts = 0;
+            for (let i = 0; i < effectiveCount; ++i) {
+              const mId = ids[i];
+              totalEcVerts += vertOffsets[mId + 1] - vertOffsets[mId];
+            }
+            const tCentroids = new Float32Array(effectiveCount * 2);
+            const tBboxes = new Float32Array(effectiveCount * 4);
+            const tEcOffsets = new Int32Array(effectiveCount + 1);
+            const tEc = new Float32Array(totalEcVerts * 3);
+
+            let ecVertCursor = 0;
+            for (let i = 0; i < effectiveCount; ++i) {
+              const mId = ids[i];
+              tCentroids[i * 2] = mObj.centroids[mId * 2];
+              tCentroids[i * 2 + 1] = mObj.centroids[mId * 2 + 1];
+              const bo = mId * 4;
+              const dbo = i * 4;
+              tBboxes[dbo] = mObj.bboxes[bo];
+              tBboxes[dbo + 1] = mObj.bboxes[bo + 1];
+              tBboxes[dbo + 2] = mObj.bboxes[bo + 2];
+              tBboxes[dbo + 3] = mObj.bboxes[bo + 3];
+
+              const vStart = vertOffsets[mId];
+              const vEnd = vertOffsets[mId + 1];
+              const nv = vEnd - vStart;
+              tEcOffsets[i] = ecVertCursor;
+              const srcBase = vStart * 3;
+              const dstBase = ecVertCursor * 3;
+              const len3 = nv * 3;
+              for (let q = 0; q < len3; ++q) {
+                tEc[dstBase + q] = mObj.edgeConstraints[srcBase + q];
+              }
+              ecVertCursor += nv;
+            }
+            tEcOffsets[effectiveCount] = ecVertCursor;
+
+            textMeta = {
+              count: effectiveCount,
+              centroids: tCentroids,
+              bboxes: tBboxes,
+              ecOffsets: tEcOffsets,
+              ec: tEc
+            };
+            transferList.push(
+              tCentroids.buffer,
+              tBboxes.buffer,
+              tEcOffsets.buffer,
+              tEc.buffer
+            );
+          }
+        }
+
+        entries.push({
+          ruleId: rule.id,
+          rule,
+          rawCount,
+          effectiveCount,
+          coveredCount,
+          effectiveTileCount: effectiveTileCounts[rIdx],
+          polyVerts,
+          edgeSegs,
+          textMeta
+        });
+      }
+
+      let transferredBytes = 0;
+      for (let i = 0; i < transferList.length; ++i) {
+        transferredBytes += transferList[i].byteLength;
+      }
+
+      return {
+        payload: {
+          level,
+          visibleCount: count,
+          evalKey,
+          entries,
+          evalMs: performance.now() - tStart,
+          transferredBytes
+        },
+        transferList
+      };
+    }
+
+    self.onmessage = (ev) => {
+      const msg = ev.data;
+      if (!msg || !msg.type) return;
+      try {
+        if (msg.type === 'buildLevel') {
+          const { payload, transferList } = buildAndPackLevel(msg.level);
+          self.postMessage({ type: 'levelBuilt', reqId: msg.reqId, payload }, transferList);
+        } else if (msg.type === 'evaluateRules') {
+          const { payload, transferList } = evaluateRulesInWorker(
+            msg.level,
+            msg.visibleCount,
+            msg.rules,
+            msg.evalKey
+          );
+          self.postMessage({ type: 'rulesEvaluated', reqId: msg.reqId, payload }, transferList);
+        }
+      } catch (err) {
+        self.postMessage({
+          type: 'error',
+          reqId: msg.reqId,
+          error: err && err.message ? err.message : String(err)
+        });
+      }
+    };
+  </script>
 
   <script>
     'use strict';
@@ -1640,139 +2734,9 @@
         return [H_init, T_init, P_init, F_init];
       }
 
-      const PATCH_RULES = [
-        ['H'],
-        [0, 0, 'P', 2],
-        [1, 0, 'H', 2],
-        [2, 0, 'P', 2],
-        [3, 0, 'H', 2],
-        [4, 4, 'P', 2],
-        [0, 4, 'F', 3],
-        [2, 4, 'F', 3],
-        [4, 1, 3, 2, 'F', 0],
-        [8, 3, 'H', 0],
-        [9, 2, 'P', 0],
-        [10, 2, 'H', 0],
-        [11, 4, 'P', 2],
-        [12, 0, 'H', 2],
-        [13, 0, 'F', 3],
-        [14, 2, 'F', 1],
-        [15, 3, 'H', 4],
-        [8, 2, 'F', 1],
-        [17, 3, 'H', 0],
-        [18, 2, 'P', 0],
-        [19, 2, 'H', 2],
-        [20, 4, 'F', 3],
-        [20, 0, 'P', 2],
-        [22, 0, 'H', 2],
-        [23, 4, 'F', 3],
-        [23, 0, 'F', 3],
-        [16, 0, 'P', 2],
-        [9, 4, 0, 2, 'T', 2],
-        [4, 0, 'F', 3]
-      ];
-
-      function constructPatch(H, T, P, F) {
-        const ret = new MetaTile([], H.width);
-        const shapes = { H, T, P, F };
-
-        for (const r of PATCH_RULES) {
-          if (r.length === 1) {
-            ret.addChild(IDENT, shapes[r[0]]);
-          } else if (r.length === 4) {
-            const poly = ret.children[r[0]].geom.shape;
-            const Tr = ret.children[r[0]].T;
-            const Ppt = transPt(Tr, poly[(r[1] + 1) % poly.length]);
-            const Qpt = transPt(Tr, poly[r[1]]);
-            const nshp = shapes[r[2]];
-            const npoly = nshp.shape;
-            ret.addChild(matchTwo(npoly[r[3]], npoly[(r[3] + 1) % npoly.length], Ppt, Qpt), nshp);
-          } else {
-            const chP = ret.children[r[0]];
-            const chQ = ret.children[r[2]];
-            const Ppt = transPt(chQ.T, chQ.geom.shape[r[3]]);
-            const Qpt = transPt(chP.T, chP.geom.shape[r[1]]);
-            const nshp = shapes[r[4]];
-            const npoly = nshp.shape;
-            ret.addChild(matchTwo(npoly[r[5]], npoly[(r[5] + 1) % npoly.length], Ppt, Qpt), nshp);
-          }
-        }
-        return ret;
-      }
-
-      function constructMetatiles(patch, nextLevel) {
-        const bps1 = patch.evalChild(8, 2);
-        const bps2 = patch.evalChild(21, 2);
-        const rbps = transPt(rotAbout(bps1, -2.0 * Math.PI / 3.0), bps2);
-
-        const p72 = patch.evalChild(7, 2);
-        const p252 = patch.evalChild(25, 2);
-
-        const llc = intersect(bps1, rbps, patch.evalChild(6, 2), p72);
-        let w = psub(patch.evalChild(6, 2), llc);
-
-        const new_H_outline = [llc, bps1];
-        w = transPt(trot(-Math.PI / 3), w);
-        new_H_outline.push(padd(new_H_outline[1], w));
-        new_H_outline.push(patch.evalChild(14, 2));
-        w = transPt(trot(-Math.PI / 3), w);
-        new_H_outline.push(psub(new_H_outline[3], w));
-        new_H_outline.push(patch.evalChild(6, 2));
-
-        const new_H = new MetaTile(new_H_outline, patch.width * 2, nextLevel, 'H');
-        for (const ch of [0, 9, 16, 27, 26, 6, 1, 8, 10, 15]) {
-          new_H.addChild(patch.children[ch].T, patch.children[ch].geom);
-        }
-
-        const new_P_outline = [p72, padd(p72, psub(bps1, llc)), bps1, llc];
-        const new_P = new MetaTile(new_P_outline, patch.width * 2, nextLevel, 'P');
-        for (const ch of [7, 2, 3, 4, 28]) {
-          new_P.addChild(patch.children[ch].T, patch.children[ch].geom);
-        }
-
-        const new_F_outline = [
-          bps2,
-          patch.evalChild(24, 2),
-          patch.evalChild(25, 0),
-          p252,
-          padd(p252, psub(llc, bps1))
-        ];
-        const new_F = new MetaTile(new_F_outline, patch.width * 2, nextLevel, 'F');
-        for (const ch of [21, 20, 22, 23, 24, 25]) {
-          new_F.addChild(patch.children[ch].T, patch.children[ch].geom);
-        }
-
-        const AAA = new_H_outline[2];
-        const BBB = padd(new_H_outline[1], psub(new_H_outline[4], new_H_outline[5]));
-        const CCC = transPt(rotAbout(BBB, -Math.PI / 3), AAA);
-        const new_T_outline = [BBB, CCC, AAA];
-        const new_T = new MetaTile(new_T_outline, patch.width * 2, nextLevel, 'T');
-        new_T.addChild(patch.children[11].T, patch.children[11].geom);
-
-        new_H.recentre();
-        new_P.recentre();
-        new_F.recentre();
-        new_T.recentre();
-
-        return [new_H, new_T, new_P, new_F];
-      }
-
-      const MAX_LEVEL = 5;
+      const MAX_LEVEL = 6;
       const MAX_GRID_LEVEL = 4;
       const baseMetas = createBaseMetatiles();
-      const metaCache = [baseMetas];
-      const levelDataCache = new Map();
-
-      function ensureMetaLevel(level) {
-        const clamped = Math.max(0, Math.min(MAX_LEVEL, level));
-        while (metaCache.length <= clamped) {
-          const prev = metaCache[metaCache.length - 1];
-          const nextLevel = metaCache.length;
-          const patch = constructPatch(prev[0], prev[1], prev[2], prev[3]);
-          metaCache.push(constructMetatiles(patch, nextLevel));
-        }
-        return metaCache[clamped];
-      }
 
       function getBaseMetaPreviews() {
         const map = {
@@ -1828,280 +2792,6 @@
         return result;
       }
 
-      // Aplana las teselas y todas las metateselas (niveles 0..4), guardando la cadena
-      // de ancestros (`ancestorKinds`) y las restricciones de semiplano para encaje exacto de texto.
-      function getLevelData(level) {
-        const clamped = Math.max(0, Math.min(MAX_LEVEL, level));
-        if (levelDataCache.has(clamped)) {
-          return levelDataCache.get(clamped);
-        }
-
-        const [rootH] = ensureMetaLevel(clamped);
-        const rawTiles = [];
-        const metasByLevel = [[], [], [], [], []];
-
-        function collect(node, T, ancestorMetaIds, ancestorKinds) {
-          if (node.isLeaf) {
-            const verts = new Float64Array(HAT_OUTLINE.length * 2);
-            let cx = 0;
-            let cy = 0;
-            let minX = Infinity;
-            let maxX = -Infinity;
-            let minY = Infinity;
-            let maxY = -Infinity;
-
-            for (let i = 0; i < HAT_OUTLINE.length; ++i) {
-              const p = HAT_OUTLINE[i];
-              const vx = T[0] * p.x + T[1] * p.y + T[2];
-              const vy = T[3] * p.x + T[4] * p.y + T[5];
-              verts[i * 2] = vx;
-              verts[i * 2 + 1] = vy;
-              cx += vx;
-              cy += vy;
-              if (vx < minX) minX = vx;
-              if (vx > maxX) maxX = vx;
-              if (vy < minY) minY = vy;
-              if (vy > maxY) maxY = vy;
-            }
-            cx /= HAT_OUTLINE.length;
-            cy /= HAT_OUTLINE.length;
-
-            const det = T[0] * T[4] - T[1] * T[3];
-            rawTiles.push({
-              label: node.label,
-              metaType: PALETTE.labelToMeta[node.label],
-              ancestorMetaIds: ancestorMetaIds.slice(),
-              isReflected: det < 0,
-              matrix: T,
-              verts,
-              cx,
-              cy,
-              minX,
-              maxX,
-              minY,
-              maxY
-            });
-            return;
-          }
-
-          const lv = node.metaLevel;
-          let addedMeta = false;
-          let addedKind = false;
-
-          if (lv >= 0 && lv <= MAX_LEVEL && node.metaKind) {
-            ancestorKinds[lv] = node.metaKind;
-            addedKind = true;
-          }
-
-          if (lv >= 0 && lv <= MAX_GRID_LEVEL && node.shape.length > 0) {
-            const list = metasByLevel[lv];
-            const metaIdx = list.length;
-            const shapeVerts = new Float64Array(node.shape.length * 2);
-            let minX = Infinity;
-            let maxX = -Infinity;
-            let minY = Infinity;
-            let maxY = -Infinity;
-
-            for (let i = 0; i < node.shape.length; ++i) {
-              const p = node.shape[i];
-              const vx = T[0] * p.x + T[1] * p.y + T[2];
-              const vy = T[3] * p.x + T[4] * p.y + T[5];
-              shapeVerts[i * 2] = vx;
-              shapeVerts[i * 2 + 1] = vy;
-              if (vx < minX) minX = vx;
-              if (vx > maxX) maxX = vx;
-              if (vy < minY) minY = vy;
-              if (vy > maxY) maxY = vy;
-            }
-
-            const geomInfo = computeConvexTextGeometry(shapeVerts);
-
-            list.push({
-              id: metaIdx,
-              level: lv,
-              kind: node.metaKind,
-              type: `${node.metaKind}${lv}`,
-              ancestorKinds: ancestorKinds.slice(), // ancestros de niveles > lv (y propio lv)
-              verts: shapeVerts,
-              cx: geomInfo.cx,
-              cy: geomInfo.cy,
-              edgeConstraints: geomInfo.edgeConstraints,
-              minX,
-              maxX,
-              minY,
-              maxY,
-              minTileIndex: Infinity,
-              maxTileIndex: -1
-            });
-
-            ancestorMetaIds[lv] = metaIdx;
-            addedMeta = true;
-          }
-
-          for (const ch of node.children) {
-            collect(ch.geom, mul(T, ch.T), ancestorMetaIds, ancestorKinds);
-          }
-
-          if (addedMeta) ancestorMetaIds[lv] = -1;
-          if (addedKind) ancestorKinds[lv] = null;
-        }
-
-        collect(rootH, IDENT, [-1, -1, -1, -1, -1], [null, null, null, null, null, null]);
-
-        let gcx = 0;
-        let gcy = 0;
-        for (const t of rawTiles) {
-          gcx += t.cx;
-          gcy += t.cy;
-        }
-        gcx /= rawTiles.length;
-        gcy /= rawTiles.length;
-
-        rawTiles.sort((a, b) => {
-          const da = Math.hypot(a.cx - gcx, a.cy - gcy);
-          const db = Math.hypot(b.cx - gcx, b.cy - gcy);
-          if (Math.abs(da - db) > 1e-4) return da - db;
-          const aa = Math.atan2(a.cy - gcy, a.cx - gcx);
-          const ab = Math.atan2(b.cy - gcy, b.cx - gcx);
-          return aa - ab;
-        });
-
-        const anchorX = rawTiles[0].cx;
-        const anchorY = rawTiles[0].cy;
-
-        const LABEL_CODE = { T: 0, H: 1, H1: 2, F: 3, P: 4 };
-        const META_TYPE_CODE = { H0: 0, T0: 1, F0: 2, P0: 3 };
-
-        const nTiles = rawTiles.length;
-        const tileInstances = new Float32Array(nTiles * 8);
-        const tileMetaPrefix = new Int32Array((nTiles + 1) * 4);
-        const boundsPrefix = new Float32Array((nTiles + 1) * 4);
-        boundsPrefix[0] = Infinity;
-        boundsPrefix[1] = -Infinity;
-        boundsPrefix[2] = Infinity;
-        boundsPrefix[3] = -Infinity;
-
-        for (let idx = 0; idx < nTiles; ++idx) {
-          const t = rawTiles[idx];
-          t.id = idx;
-          t.cx -= anchorX;
-          t.cy -= anchorY;
-          t.minX -= anchorX;
-          t.maxX -= anchorX;
-          t.minY -= anchorY;
-          t.maxY -= anchorY;
-          for (let i = 0; i < t.verts.length; i += 2) {
-            t.verts[i] -= anchorX;
-            t.verts[i + 1] -= anchorY;
-          }
-
-          for (let lv = 0; lv <= MAX_GRID_LEVEL; ++lv) {
-            const mid = t.ancestorMetaIds[lv];
-            if (mid >= 0) {
-              const m = metasByLevel[lv][mid];
-              if (idx < m.minTileIndex) m.minTileIndex = idx;
-              if (idx > m.maxTileIndex) m.maxTileIndex = idx;
-            }
-          }
-
-          const instOff = idx * 8;
-          const m = t.matrix;
-          tileInstances[instOff] = m[0];
-          tileInstances[instOff + 1] = m[1];
-          tileInstances[instOff + 2] = m[2] - anchorX;
-          tileInstances[instOff + 3] = m[3];
-          tileInstances[instOff + 4] = m[4];
-          tileInstances[instOff + 5] = m[5] - anchorY;
-          tileInstances[instOff + 6] = LABEL_CODE[t.label] ?? 0;
-          const mCode = META_TYPE_CODE[t.metaType] ?? 0;
-          tileInstances[instOff + 7] = mCode;
-
-          const pPrev = idx * 4;
-          const pNext = (idx + 1) * 4;
-          tileMetaPrefix[pNext] = tileMetaPrefix[pPrev];
-          tileMetaPrefix[pNext + 1] = tileMetaPrefix[pPrev + 1];
-          tileMetaPrefix[pNext + 2] = tileMetaPrefix[pPrev + 2];
-          tileMetaPrefix[pNext + 3] = tileMetaPrefix[pPrev + 3];
-          tileMetaPrefix[pNext + mCode] += 1;
-
-          boundsPrefix[pNext] = Math.min(boundsPrefix[pPrev], t.minX);
-          boundsPrefix[pNext + 1] = Math.max(boundsPrefix[pPrev + 1], t.maxX);
-          boundsPrefix[pNext + 2] = Math.min(boundsPrefix[pPrev + 2], t.minY);
-          boundsPrefix[pNext + 3] = Math.max(boundsPrefix[pPrev + 3], t.maxY);
-        }
-
-        // Nota: edgeConstraints (|nx|, |ny|, distAlCentroide) es invariante ante traslación
-        const gridLevels = [];
-        for (let lv = 0; lv <= MAX_GRID_LEVEL; ++lv) {
-          const list = metasByLevel[lv];
-          const M = list.length;
-          let totalEdges = 0;
-          const order = new Array(M);
-
-          for (let i = 0; i < M; ++i) {
-            const m = list[i];
-            m.cx -= anchorX;
-            m.cy -= anchorY;
-            m.minX -= anchorX;
-            m.maxX -= anchorX;
-            m.minY -= anchorY;
-            m.maxY -= anchorY;
-            for (let j = 0; j < m.verts.length; j += 2) {
-              m.verts[j] -= anchorX;
-              m.verts[j + 1] -= anchorY;
-            }
-            totalEdges += m.verts.length >> 1;
-            order[i] = i;
-          }
-
-          order.sort((a, b) => (list[a].maxTileIndex - list[b].maxTileIndex) || (a - b));
-          const sortedMaxTileIndex = new Int32Array(M);
-          const edgePrefixCounts = new Int32Array(M);
-          const segments = new Float32Array(totalEdges * 5);
-
-          let edgeCount = 0;
-          let segPtr = 0;
-          for (let k = 0; k < M; ++k) {
-            const m = list[order[k]];
-            sortedMaxTileIndex[k] = m.maxTileIndex;
-            const v = m.verts;
-            const nv = v.length >> 1;
-            const metaCode = lv === 0 ? (META_TYPE_CODE[m.type] ?? 0) : 0;
-
-            for (let e = 0; e < nv; ++e) {
-              const ne = (e + 1) % nv;
-              segments[segPtr++] = v[e * 2];
-              segments[segPtr++] = v[e * 2 + 1];
-              segments[segPtr++] = v[ne * 2];
-              segments[segPtr++] = v[ne * 2 + 1];
-              segments[segPtr++] = metaCode;
-              edgeCount += 1;
-            }
-            edgePrefixCounts[k] = edgeCount;
-          }
-
-          gridLevels.push({
-            sortedMaxTileIndex,
-            edgePrefixCounts,
-            segments
-          });
-        }
-
-        const data = {
-          tiles: rawTiles,
-          metasByLevel,
-          baseMetas: metasByLevel[0],
-          tileMetaPrefix,
-          boundsPrefix,
-          gpu: {
-            tileInstances,
-            gridLevels
-          }
-        };
-        levelDataCache.set(clamped, data);
-        return data;
-      }
-
       function countCompleteBefore(sortedMaxTileIndex, visibleCount) {
         let lo = 0;
         let hi = sortedMaxTileIndex.length;
@@ -2119,39 +2809,184 @@
       return {
         MAX_LEVEL,
         MAX_GRID_LEVEL,
-        getLevelData,
         getBaseMetaPreviews,
         countCompleteBefore
       };
     })();
 
     // -------------------------------------------------------------------------
-    // 3. Evaluador de Reglas de Selección Jerárquica (Iteración 4)
+    // 2b. Cliente asíncrono de Web Worker con transferencia Zero-Copy
+    // -------------------------------------------------------------------------
+    class HatWorkerClient {
+      constructor(sourceElementId) {
+        const srcEl = document.getElementById(sourceElementId);
+        const blob = new Blob([srcEl.textContent], { type: 'application/javascript' });
+        this.blobUrl = URL.createObjectURL(blob);
+        this.worker = new Worker(this.blobUrl);
+        this.nextReqId = 1;
+        this.levelCache = new Map();
+        this.inFlightLevels = new Map();
+        this.levelRequests = new Map();
+        this.evalInFlight = null;
+        this.pendingEval = null;
+        this.activeBuildCount = 0;
+        this.onBusyChange = null;
+        this.onTelemetry = null;
+
+        this.worker.onmessage = (ev) => this.handleMessage(ev.data);
+        this.worker.onerror = (err) => {
+          console.error('HatWorker error:', err);
+        };
+      }
+
+      notifyBusy() {
+        if (this.onBusyChange) {
+          this.onBusyChange(this.activeBuildCount > 0);
+        }
+      }
+
+      handleMessage(msg) {
+        if (!msg || !msg.type) return;
+
+        if (msg.type === 'levelBuilt') {
+          const entry = this.levelRequests.get(msg.reqId);
+          this.levelRequests.delete(msg.reqId);
+          this.activeBuildCount = Math.max(0, this.activeBuildCount - 1);
+          this.notifyBusy();
+
+          const p = msg.payload;
+          const levelData = {
+            level: p.level,
+            tileCount: p.tileCount,
+            tileMetaPrefix: p.tileMetaPrefix,
+            boundsPrefix: p.boundsPrefix,
+            gridMeta: p.gridLevels.map((g) => ({
+              sortedMaxTileIndex: g.sortedMaxTileIndex,
+              edgePrefixCounts: g.edgePrefixCounts
+            })),
+            gpu: {
+              tileInstances: p.tileInstances,
+              gridLevels: p.gridLevels
+            },
+            baseMetaOverlay: p.baseMetaOverlay
+          };
+          this.levelCache.set(p.level, levelData);
+          this.inFlightLevels.delete(p.level);
+
+          if (this.onTelemetry) {
+            this.onTelemetry({
+              kind: 'build',
+              buildMs: p.buildMs,
+              transferredBytes: p.transferredBytes
+            });
+          }
+          if (entry) entry.resolve(levelData);
+        } else if (msg.type === 'rulesEvaluated') {
+          const p = msg.payload;
+          const current = this.evalInFlight;
+          this.evalInFlight = null;
+
+          if (this.onTelemetry) {
+            this.onTelemetry({
+              kind: 'eval',
+              evalMs: p.evalMs,
+              transferredBytes: p.transferredBytes
+            });
+          }
+
+          const byId = new Map();
+          for (let i = 0; i < p.entries.length; ++i) {
+            byId.set(p.entries[i].ruleId, p.entries[i]);
+          }
+          const evalResult = {
+            level: p.level,
+            visibleCount: p.visibleCount,
+            evalKey: p.evalKey,
+            byId,
+            orderedEntries: p.entries
+          };
+
+          if (current && current.reqId === msg.reqId && current.onDone) {
+            current.onDone(evalResult);
+          }
+
+          if (this.pendingEval) {
+            const next = this.pendingEval;
+            this.pendingEval = null;
+            this.dispatchEval(next);
+          }
+        } else if (msg.type === 'error') {
+          const lvEntry = this.levelRequests.get(msg.reqId);
+          if (lvEntry) {
+            this.levelRequests.delete(msg.reqId);
+            this.inFlightLevels.delete(lvEntry.level);
+            this.activeBuildCount = Math.max(0, this.activeBuildCount - 1);
+            this.notifyBusy();
+            lvEntry.reject(new Error(msg.error));
+          }
+          if (this.evalInFlight && this.evalInFlight.reqId === msg.reqId) {
+            this.evalInFlight = null;
+            if (this.pendingEval) {
+              const next = this.pendingEval;
+              this.pendingEval = null;
+              this.dispatchEval(next);
+            }
+          }
+        }
+      }
+
+      getLevel(level) {
+        const clamped = Math.max(0, Math.min(HatEngine.MAX_LEVEL, level));
+        if (this.levelCache.has(clamped)) {
+          return Promise.resolve(this.levelCache.get(clamped));
+        }
+        if (this.inFlightLevels.has(clamped)) {
+          return this.inFlightLevels.get(clamped);
+        }
+
+        const reqId = this.nextReqId++;
+        this.activeBuildCount += 1;
+        this.notifyBusy();
+
+        const promise = new Promise((resolve, reject) => {
+          this.levelRequests.set(reqId, { level: clamped, resolve, reject });
+        });
+        this.inFlightLevels.set(clamped, promise);
+        this.worker.postMessage({ type: 'buildLevel', reqId, level: clamped });
+        return promise;
+      }
+
+      dispatchEval(req) {
+        const reqId = this.nextReqId++;
+        this.evalInFlight = { reqId, onDone: req.onDone };
+        this.worker.postMessage({
+          type: 'evaluateRules',
+          reqId,
+          level: req.level,
+          visibleCount: req.visibleCount,
+          rules: req.rules,
+          evalKey: req.evalKey
+        });
+      }
+
+      evaluateRules(params, onDone) {
+        const req = { ...params, onDone };
+        if (this.evalInFlight) {
+          this.pendingEval = req;
+          return;
+        }
+        this.dispatchEval(req);
+      }
+
+      isBusy() {
+        return this.activeBuildCount > 0 || this.evalInFlight !== null;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. Evaluador de Reglas de Selección Jerárquica (utilidades en hilo principal)
     // -------------------------------------------------------------------------
     const RuleEngine = (() => {
-      function matches(rule, meta) {
-        if (!rule.enabled) return false;
-        if (meta.level !== rule.targetLevel) return false;
-        if (rule.targetKind !== 'ANY' && meta.kind !== rule.targetKind) return false;
-        if (rule.parentLevel !== null) {
-          const ancKind = meta.ancestorKinds[rule.parentLevel];
-          if (!ancKind) return false;
-          if (rule.parentKind !== 'ANY' && ancKind !== rule.parentKind) return false;
-        }
-        return true;
-      }
-
-      function getMatchingMetas(rule, levelData, visibleCount) {
-        const candidates = levelData.metasByLevel[rule.targetLevel] || [];
-        const out = [];
-        for (let i = 0; i < candidates.length; ++i) {
-          const m = candidates[i];
-          if (m.maxTileIndex >= visibleCount) continue;
-          if (matches(rule, m)) out.push(m);
-        }
-        return out;
-      }
-
       // Nivel mínimo de generación donde la regla puede tener coincidencias
       function getMinGenerationForRule(rule) {
         if (rule.parentLevel !== null) {
@@ -2166,16 +3001,12 @@
         return Math.min(HatEngine.MAX_LEVEL, rule.targetLevel + 1);
       }
 
-      // Calcula el máximo tamaño de fuente en unidades de mundo para que un texto de
-      // un solo renglón (ancho unitW, alto unitH por unidad de fontSize) entre 100%
-      // dentro del polígono convexo `meta`, centrado en (meta.cx, meta.cy).
-      function computeMaxWorldFontSize(meta, unitW, unitH, padding = 0.86) {
-        const ec = meta.edgeConstraints;
+      function computeMaxWorldFontSizeFlat(ec, start, end, unitW, unitH, padding = 0.86) {
         const halfW = unitW * 0.5;
         const halfH = unitH * 0.5;
         let maxS = Infinity;
 
-        for (let i = 0; i < ec.length; i += 3) {
+        for (let i = start; i < end; i += 3) {
           const anx = ec[i];
           const any = ec[i + 1];
           const dist = ec[i + 2];
@@ -2189,115 +3020,48 @@
       }
 
       function sortForRendering(rules) {
-        // Menor capa primero -> mayor capa última (queda arriba de todo).
-        // En empate de capa, menor zOrder primero y mayor zOrder arriba.
         return rules.slice().sort((a, b) => (a.layer - b.layer) || (a.zOrder - b.zOrder));
       }
 
       function sortForUI(rules) {
-        // En la lista: arriba = capa más alta (se dibuja última).
         return sortForRendering(rules).reverse();
       }
 
-      // Evaluación precisa con prioridad de capas (Iteración 7):
-      // Asigna cada tesela visible a la regla activa de capa más alta que la contiene.
-      // Una metatesela seleccionada por una regla R solo cuenta como efectiva en R si
-      // al menos una de sus teselas sigue perteneciendo a R (no queda 100% cubierta por
-      // reglas de capas superiores).
-      function evaluateAll(rules, levelData, visibleCount) {
-        const ordered = sortForRendering(rules); // menor capa -> mayor capa
-        const nRules = ordered.length;
-        const maxGridLv = HatEngine.MAX_GRID_LEVEL;
-        const count = Math.min(visibleCount, levelData.tiles.length);
-
-        const metaTopRule = [];
-        for (let lv = 0; lv <= maxGridLv; ++lv) {
-          const arr = new Int32Array(levelData.metasByLevel[lv].length);
-          arr.fill(-1);
-          metaTopRule.push(arr);
-        }
-
-        const rawCounts = new Int32Array(nRules);
-        const effectiveSets = Array.from({ length: nRules }, () => new Set());
-        const effectiveTileCounts = new Int32Array(nRules);
-
-        for (let rIdx = 0; rIdx < nRules; ++rIdx) {
-          const rule = ordered[rIdx];
-          if (!rule.enabled) continue;
-          const candidates = levelData.metasByLevel[rule.targetLevel] || [];
-          const topArr = metaTopRule[rule.targetLevel];
-          for (let i = 0; i < candidates.length; ++i) {
-            const m = candidates[i];
-            if (m.maxTileIndex >= count) continue;
-            if (matches(rule, m)) {
-              rawCounts[rIdx] += 1;
-              topArr[m.id] = rIdx;
-            }
-          }
-        }
-
-        // Una sola pasada sobre las teselas visibles para determinar la regla ganadora por tesela
-        const tiles = levelData.tiles;
-        for (let tIdx = 0; tIdx < count; ++tIdx) {
-          const ancIds = tiles[tIdx].ancestorMetaIds;
-          let bestRuleIdx = -1;
-          for (let lv = 0; lv <= maxGridLv; ++lv) {
-            const mid = ancIds[lv];
-            if (mid >= 0) {
-              const rIdx = metaTopRule[lv][mid];
-              if (rIdx > bestRuleIdx) {
-                bestRuleIdx = rIdx;
-              }
-            }
-          }
-          if (bestRuleIdx >= 0) {
-            const winRule = ordered[bestRuleIdx];
-            const winMetaId = ancIds[winRule.targetLevel];
-            if (winMetaId >= 0) {
-              effectiveSets[bestRuleIdx].add(winMetaId);
-            }
-            effectiveTileCounts[bestRuleIdx] += 1;
-          }
-        }
-
+      function createEmptyEvaluation(rules, level, visibleCount) {
+        const ordered = sortForRendering(rules);
         const byId = new Map();
         const orderedEntries = [];
-        for (let rIdx = 0; rIdx < nRules; ++rIdx) {
-          const rule = ordered[rIdx];
-          const effIds = effectiveSets[rIdx];
-          const effectiveMetas = [];
-          if (rule.enabled && effIds.size > 0) {
-            const levelMetas = levelData.metasByLevel[rule.targetLevel];
-            for (const mid of effIds) {
-              effectiveMetas.push(levelMetas[mid]);
-            }
-          }
-          const rawCount = rawCounts[rIdx];
-          const effectiveCount = effectiveMetas.length;
-          const coveredCount = Math.max(0, rawCount - effectiveCount);
+        for (let i = 0; i < ordered.length; ++i) {
+          const rule = ordered[i];
           const entry = {
+            ruleId: rule.id,
             rule,
-            rawCount,
-            effectiveCount,
-            coveredCount,
-            effectiveTileCount: effectiveTileCounts[rIdx],
-            effectiveMetas
+            rawCount: 0,
+            effectiveCount: 0,
+            coveredCount: 0,
+            effectiveTileCount: 0,
+            polyVerts: null,
+            edgeSegs: null,
+            textMeta: null
           };
           byId.set(rule.id, entry);
           orderedEntries.push(entry);
         }
-
-        return { byId, orderedEntries };
+        return {
+          level,
+          visibleCount,
+          evalKey: null,
+          byId,
+          orderedEntries
+        };
       }
 
       return {
-        matches,
-        getMatchingMetas,
         getMinGenerationForRule,
-        computeMaxWorldFontSize,
+        computeMaxWorldFontSizeFlat,
         sortForRendering,
         sortForUI,
-        evaluateAll
+        createEmptyEvaluation
       };
     })();
 
@@ -2309,7 +3073,7 @@
         this.x = 0;
         this.y = 0;
         this.scale = 34;
-        this.minScale = 0.25;
+        this.minScale = 0.04;
         this.maxScale = 260;
       }
 
@@ -2376,51 +3140,35 @@
         this.canvas.height = Math.round(this.height * this.dpr);
       }
 
-      drawPolyListPath(ctx, list) {
-        ctx.beginPath();
-        for (let i = 0; i < list.length; ++i) {
-          const v = list[i].verts;
-          ctx.moveTo(v[0], v[1]);
-          for (let j = 2; j < v.length; j += 2) {
-            ctx.lineTo(v[j], v[j + 1]);
-          }
-          ctx.closePath();
-        }
-      }
-
       render(levelData, visibleCount, camera, options) {
         const ctx = this.ctx;
         const w = this.width;
         const h = this.height;
-        const { tiles, metasByLevel, baseMetas } = levelData;
         const {
           colorMode,
           gridVisible,
           showMetaLabels,
           highlightMeta,
-          selectionRules,
           ruleEvaluation
         } = options;
 
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-
-        // Fondo oscuro limpio
         ctx.fillStyle = '#0b0d12';
         ctx.fillRect(0, 0, w, h);
 
-        // Frustum culling en coordenadas de mundo
-        const halfW = (w * 0.5) / camera.scale;
-        const halfH = (h * 0.5) / camera.scale;
-        const viewMinX = camera.x - halfW;
-        const viewMaxX = camera.x + halfW;
-        const viewMinY = camera.y - halfH;
-        const viewMaxY = camera.y + halfH;
+        if (!levelData || !levelData.gpu) return;
+
+        const count = Math.min(visibleCount, levelData.tileCount);
+        const tileInstances = levelData.gpu.tileInstances;
+        const hat = Geometry.HAT_OUTLINE;
+        const hatLen = hat.length;
+        const labelByCode = ['T', 'H', 'H1', 'F', 'P'];
+        const metaByCode = ['H0', 'T0', 'F0', 'P0'];
 
         ctx.save();
         ctx.translate(w * 0.5, h * 0.5);
         ctx.scale(camera.scale, -camera.scale);
         ctx.translate(-camera.x, -camera.y);
-
         ctx.lineJoin = 'round';
         ctx.lineCap = 'round';
 
@@ -2428,279 +3176,156 @@
         const tileLineWidth = screenTileStrokePx / camera.scale;
         const drawTileStroke = camera.scale >= 1.2;
 
-        const count = Math.min(visibleCount, tiles.length);
-
-        const groups = {
-          normal: { T: [], H1: [], H: [], F: [], P: [] },
-          dimmed: { T: [], H1: [], H: [], F: [], P: [] }
-        };
-
-        for (let i = 0; i < count; ++i) {
-          const t = tiles[i];
-          if (
-            t.maxX < viewMinX || t.minX > viewMaxX ||
-            t.maxY < viewMinY || t.minY > viewMaxY
-          ) {
-            continue;
-          }
-          const isDimmed = highlightMeta && t.metaType !== highlightMeta;
-          (isDimmed ? groups.dimmed : groups.normal)[t.label].push(t);
-        }
-
-        const labelOrder = ['T', 'H', 'H1', 'F', 'P'];
-
-        // 1) Teselas atenuadas (cuando hay resaltado desde referencias)
-        if (highlightMeta) {
+        const passes = highlightMeta ? [true, false] : [false];
+        for (const drawDimmed of passes) {
           ctx.save();
-          ctx.globalAlpha = 0.22;
+          if (drawDimmed) ctx.globalAlpha = 0.22;
           ctx.strokeStyle = '#000000';
           ctx.lineWidth = tileLineWidth;
-          for (const lbl of labelOrder) {
-            const list = groups.dimmed[lbl];
-            if (list.length === 0) continue;
+
+          for (let lblCode = 0; lblCode < 5; ++lblCode) {
+            const lbl = labelByCode[lblCode];
             ctx.fillStyle = colorMode === 'meta' ? PALETTE.tileFill[lbl] : '#ffffff';
-            this.drawPolyListPath(ctx, list);
-            ctx.fill();
-            if (drawTileStroke) ctx.stroke();
-          }
-          ctx.restore();
-        }
-
-        // 2) Teselas principales
-        ctx.strokeStyle = '#000000';
-        ctx.lineWidth = tileLineWidth;
-        for (const lbl of labelOrder) {
-          const list = groups.normal[lbl];
-          if (list.length === 0) continue;
-          ctx.fillStyle = colorMode === 'meta' ? PALETTE.tileFill[lbl] : '#ffffff';
-          this.drawPolyListPath(ctx, list);
-          ctx.fill();
-          if (drawTileStroke) ctx.stroke();
-        }
-
-        // Grosor base de grilla (+15% por nivel: 1.15^lv)
-        const baseGridPx = Math.max(1.5, Math.min(2.8, camera.scale * 0.08 + 1.1));
-        const growth = PALETTE.GRID_THICKNESS_GROWTH;
-
-        // 3) Grilla Nivel 0 (metateselas base H0, T0, F0, P0)
-        const visibleCompleteBaseMetas = [];
-        if (gridVisible[0] || showMetaLabels) {
-          for (let i = 0; i < baseMetas.length; ++i) {
-            const m = baseMetas[i];
-            if (m.maxTileIndex >= count) continue;
-            if (
-              m.maxX < viewMinX || m.minX > viewMaxX ||
-              m.maxY < viewMinY || m.minY > viewMaxY
-            ) {
-              continue;
-            }
-            visibleCompleteBaseMetas.push(m);
-          }
-        }
-
-        if (gridVisible[0] && visibleCompleteBaseMetas.length > 0) {
-          const metaTypes = ['H0', 'T0', 'F0', 'P0'];
-          const lw0 = baseGridPx / camera.scale;
-          const halo0 = lw0 * 2.0;
-
-          for (const type of metaTypes) {
-            const isDimmed = highlightMeta && type !== highlightMeta;
-            ctx.save();
-            ctx.globalAlpha = isDimmed ? 0.16 : 0.92;
             ctx.beginPath();
             let hasAny = false;
-            for (let i = 0; i < visibleCompleteBaseMetas.length; ++i) {
-              const m = visibleCompleteBaseMetas[i];
-              if (m.type !== type) continue;
+            for (let i = 0; i < count; ++i) {
+              const off = i * 8;
+              if (tileInstances[off + 6] !== lblCode) continue;
+              const isDim = highlightMeta && metaByCode[tileInstances[off + 7]] !== highlightMeta;
+              if (isDim !== drawDimmed) continue;
               hasAny = true;
-              const v = m.verts;
-              ctx.moveTo(v[0], v[1]);
-              for (let j = 2; j < v.length; j += 2) {
-                ctx.lineTo(v[j], v[j + 1]);
+              const m0 = tileInstances[off];
+              const m1 = tileInstances[off + 1];
+              const m2 = tileInstances[off + 2];
+              const m3 = tileInstances[off + 3];
+              const m4 = tileInstances[off + 4];
+              const m5 = tileInstances[off + 5];
+              ctx.moveTo(m0 * hat[0].x + m1 * hat[0].y + m2, m3 * hat[0].x + m4 * hat[0].y + m5);
+              for (let k = 1; k < hatLen; ++k) {
+                ctx.lineTo(m0 * hat[k].x + m1 * hat[k].y + m2, m3 * hat[k].x + m4 * hat[k].y + m5);
               }
               ctx.closePath();
             }
             if (hasAny) {
-              ctx.strokeStyle = 'rgba(11, 13, 18, 0.8)';
-              ctx.lineWidth = halo0;
-              ctx.stroke();
-              ctx.strokeStyle = PALETTE.metaOutline[type];
-              ctx.lineWidth = lw0;
-              ctx.stroke();
+              ctx.fill();
+              if (drawTileStroke) ctx.stroke();
             }
+          }
+          ctx.restore();
+        }
+
+        const baseGridPx = Math.max(1.5, Math.min(2.8, camera.scale * 0.08 + 1.1));
+        const growth = PALETTE.GRID_THICKNESS_GROWTH;
+
+        for (let lv = 0; lv <= HatEngine.MAX_GRID_LEVEL; ++lv) {
+          if (!gridVisible[lv]) continue;
+          const gm = levelData.gridMeta[lv];
+          const complete = HatEngine.countCompleteBefore(gm.sortedMaxTileIndex, count);
+          const segCount = complete > 0 ? gm.edgePrefixCounts[complete - 1] : 0;
+          if (segCount === 0) continue;
+
+          const segs = levelData.gpu.gridLevels[lv].segments;
+          const levelPx = baseGridPx * Math.pow(growth, lv);
+
+          if (lv === 0) {
+            for (let mType = 0; mType < 4; ++mType) {
+              const type = metaByCode[mType];
+              const isDimmed = highlightMeta && type !== highlightMeta;
+              ctx.save();
+              ctx.globalAlpha = isDimmed ? 0.16 : 0.92;
+              ctx.beginPath();
+              let anySeg = false;
+              for (let s = 0; s < segCount; ++s) {
+                const so = s * 5;
+                if (segs[so + 4] !== mType) continue;
+                anySeg = true;
+                ctx.moveTo(segs[so], segs[so + 1]);
+                ctx.lineTo(segs[so + 2], segs[so + 3]);
+              }
+              if (anySeg) {
+                ctx.strokeStyle = 'rgba(11, 13, 18, 0.8)';
+                ctx.lineWidth = (levelPx * 2) / camera.scale;
+                ctx.stroke();
+                ctx.strokeStyle = PALETTE.metaOutline[type];
+                ctx.lineWidth = levelPx / camera.scale;
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
+          } else {
+            ctx.save();
+            ctx.globalAlpha = 0.96;
+            ctx.beginPath();
+            for (let s = 0; s < segCount; ++s) {
+              const so = s * 5;
+              ctx.moveTo(segs[so], segs[so + 1]);
+              ctx.lineTo(segs[so + 2], segs[so + 3]);
+            }
+            ctx.strokeStyle = 'rgba(11, 13, 18, 0.78)';
+            ctx.lineWidth = (levelPx + 1.8) / camera.scale;
+            ctx.stroke();
+            ctx.strokeStyle = PALETTE.gridLevelColor[lv];
+            ctx.lineWidth = levelPx / camera.scale;
+            ctx.stroke();
             ctx.restore();
           }
         }
 
-        // 4) Grillas superpuestas de Niveles 1, 2, 3 y 4 (+15% grosor por nivel)
-        for (let lv = 1; lv <= HatEngine.MAX_GRID_LEVEL; ++lv) {
-          if (!gridVisible[lv]) continue;
-          const metas = metasByLevel[lv];
-          if (!metas || metas.length === 0) continue;
+        if (ruleEvaluation && ruleEvaluation.level === levelData.level) {
+          const entries = ruleEvaluation.orderedEntries;
+          for (let rIdx = 0; rIdx < entries.length; ++rIdx) {
+            const entry = entries[rIdx];
+            const rule = entry.rule;
+            if (!rule.enabled || !entry.polyVerts || rule.fillOpacity <= 0) continue;
 
-          const visibleMetas = [];
-          for (let i = 0; i < metas.length; ++i) {
-            const m = metas[i];
-            if (m.maxTileIndex >= count) continue;
-            if (
-              m.maxX < viewMinX || m.minX > viewMaxX ||
-              m.maxY < viewMinY || m.minY > viewMaxY
-            ) {
-              continue;
+            ctx.save();
+            ctx.globalAlpha = rule.fillOpacity;
+            ctx.fillStyle = rule.fillColor;
+            ctx.beginPath();
+            const pv = entry.polyVerts;
+            for (let k = 0; k < pv.length; k += 6) {
+              ctx.moveTo(pv[k], pv[k + 1]);
+              ctx.lineTo(pv[k + 2], pv[k + 3]);
+              ctx.lineTo(pv[k + 4], pv[k + 5]);
+              ctx.closePath();
             }
-            visibleMetas.push(m);
+            ctx.fill();
+
+            if (entry.edgeSegs) {
+              const lv = rule.targetLevel;
+              const hasLevelGrid = gridVisible[lv] && lv >= 1;
+              const borderPx = hasLevelGrid ? baseGridPx * Math.pow(growth, lv) : 2.0;
+              ctx.globalAlpha = hasLevelGrid ? 0.96 : Math.min(1, rule.fillOpacity + 0.25);
+              ctx.strokeStyle = hasLevelGrid ? PALETTE.gridLevelColor[lv] : rule.fillColor;
+              ctx.lineWidth = borderPx / camera.scale;
+              ctx.beginPath();
+              const es = entry.edgeSegs;
+              for (let s = 0; s < es.length; s += 5) {
+                ctx.moveTo(es[s], es[s + 1]);
+                ctx.lineTo(es[s + 2], es[s + 3]);
+              }
+              ctx.stroke();
+            }
+            ctx.restore();
           }
-
-          if (visibleMetas.length === 0) continue;
-
-          const levelPx = baseGridPx * Math.pow(growth, lv);
-          const worldLw = levelPx / camera.scale;
-          const worldHalo = (levelPx + 1.8) / camera.scale;
-
-          ctx.save();
-          ctx.globalAlpha = 0.96;
-          this.drawPolyListPath(ctx, visibleMetas);
-
-          ctx.strokeStyle = 'rgba(11, 13, 18, 0.78)';
-          ctx.lineWidth = worldHalo;
-          ctx.stroke();
-
-          ctx.strokeStyle = PALETTE.gridLevelColor[lv];
-          ctx.lineWidth = worldLw;
-          ctx.stroke();
-          ctx.restore();
         }
 
         ctx.restore();
 
-        // 5) Reglas de Selección en orden estricto de capas (Iteraciones 5 y 7):
-        //    Cada regla se dibuja completa (color + contorno + texto) de menor a mayor capa,
-        //    usando únicamente sus metateselas efectivas (descontando las 100% cubiertas por capas superiores).
-        const evalData = ruleEvaluation || RuleEngine.evaluateAll(selectionRules, levelData, count);
-        const orderedEntries = evalData.orderedEntries;
-        const REF_SIZE = 100;
-        const UNIT_HEIGHT = 0.84;
-
-        for (let rIdx = 0; rIdx < orderedEntries.length; ++rIdx) {
-          const entry = orderedEntries[rIdx];
-          const rule = entry.rule;
-          if (!rule.enabled) continue;
-          const allMatches = entry.effectiveMetas;
-          if (allMatches.length === 0) continue;
-
-          const visibleMatches = [];
-          for (let i = 0; i < allMatches.length; ++i) {
-            const m = allMatches[i];
-            if (
-              m.maxX < viewMinX || m.minX > viewMaxX ||
-              m.maxY < viewMinY || m.minY > viewMaxY
-            ) {
-              continue;
-            }
-            visibleMatches.push(m);
-          }
-          if (visibleMatches.length === 0) continue;
-
-          // 5a) Relleno y contorno de la regla en coordenadas de mundo
-          if (rule.fillOpacity > 0) {
-            ctx.save();
-            ctx.translate(w * 0.5, h * 0.5);
-            ctx.scale(camera.scale, -camera.scale);
-            ctx.translate(-camera.x, -camera.y);
-            ctx.lineJoin = 'round';
-            ctx.lineCap = 'round';
-
-            ctx.globalAlpha = rule.fillOpacity;
-            ctx.fillStyle = rule.fillColor;
-            this.drawPolyListPath(ctx, visibleMatches);
-            ctx.fill();
-
-            // Si la grilla del nivel de esta regla está activa, preservamos su color de contorno encima
-            const lv = rule.targetLevel;
-            const hasLevelGrid = gridVisible[lv] && lv >= 1;
-            const borderPx = hasLevelGrid
-              ? baseGridPx * Math.pow(growth, lv)
-              : Math.max(1.4, 2.0);
-            ctx.globalAlpha = hasLevelGrid ? 0.96 : Math.min(1, rule.fillOpacity + 0.25);
-            ctx.strokeStyle = hasLevelGrid ? PALETTE.gridLevelColor[lv] : rule.fillColor;
-            ctx.lineWidth = borderPx / camera.scale;
-            ctx.stroke();
-
-            ctx.restore();
-          }
-
-          // 5b) Texto en MAYÚSCULA IMPRENTA de esta capa (en coordenadas de pantalla)
-          const text = rule.labelText;
-          if (text) {
-            ctx.save();
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.lineJoin = 'round';
-
-            ctx.font = `700 ${REF_SIZE}px ${this.labelFontFamily}`;
-            const unitW = Math.max(ctx.measureText(text).width / REF_SIZE, 0.35);
-
-            for (let i = 0; i < visibleMatches.length; ++i) {
-              const m = visibleMatches[i];
-              const maxWorldFont = RuleEngine.computeMaxWorldFontSize(m, unitW, UNIT_HEIGHT, 0.86);
-              const fontSizePx = maxWorldFont * camera.scale;
-              if (fontSizePx < 4.5) continue;
-
-              const sx = w * 0.5 + (m.cx - camera.x) * camera.scale;
-              const sy = h * 0.5 - (m.cy - camera.y) * camera.scale;
-
-              ctx.font = `700 ${fontSizePx.toFixed(2)}px ${this.labelFontFamily}`;
-              ctx.strokeStyle = 'rgba(11, 13, 18, 0.72)';
-              ctx.lineWidth = Math.max(1.2, Math.min(4.5, fontSizePx * 0.14));
-              ctx.strokeText(text, sx, sy + fontSizePx * 0.04);
-
-              ctx.fillStyle = rule.textColor;
-              ctx.fillText(text, sx, sy + fontSizePx * 0.04);
-            }
-
-            ctx.restore();
-          }
-        }
-
-        // 6) Etiquetas base H0, T0, F0, P0 (si están activadas)
-        if (showMetaLabels && visibleCompleteBaseMetas.length > 0 && camera.scale >= 12) {
-          const fontSize = Math.max(10, Math.min(14, Math.round(camera.scale * 0.34)));
-          ctx.save();
-          ctx.font = `700 ${fontSize}px ${this.labelFontFamily}`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-
-          const labelPretty = { H0: 'H₀', T0: 'T₀', F0: 'F₀', P0: 'P₀' };
-
-          for (let i = 0; i < visibleCompleteBaseMetas.length; ++i) {
-            const m = visibleCompleteBaseMetas[i];
-            if (highlightMeta && m.type !== highlightMeta) continue;
-
-            const sx = w * 0.5 + (m.cx - camera.x) * camera.scale;
-            const sy = h * 0.5 - (m.cy - camera.y) * camera.scale;
-            const text = labelPretty[m.type];
-
-            const padX = 5;
-            const boxH = fontSize + 5;
-            const boxW = ctx.measureText(text).width + padX * 2;
-
-            ctx.fillStyle = 'rgba(11, 13, 18, 0.82)';
-            ctx.strokeStyle = PALETTE.metaOutline[m.type];
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            if (typeof ctx.roundRect === 'function') {
-              ctx.roundRect(sx - boxW * 0.5, sy - boxH * 0.5, boxW, boxH, 5);
-            } else {
-              ctx.rect(sx - boxW * 0.5, sy - boxH * 0.5, boxW, boxH);
-            }
-            ctx.fill();
-            ctx.stroke();
-
-            ctx.fillStyle = '#ffffff';
-            ctx.fillText(text, sx, sy + 0.5);
-          }
-
-          ctx.restore();
+        if (ruleEvaluation && ruleEvaluation.level === levelData.level) {
+          WebGLRenderer.drawOverlay2D(
+            ctx,
+            w,
+            h,
+            this.labelFontFamily,
+            levelData,
+            count,
+            camera,
+            ruleEvaluation,
+            showMetaLabels,
+            highlightMeta,
+            new Map()
+          );
         }
       }
     }
@@ -3111,6 +3736,7 @@
         const gridGpu = [];
         for (let lv = 0; lv <= HatEngine.MAX_GRID_LEVEL; ++lv) {
           const g = gridLevels[lv];
+          const meta = levelData.gridMeta[lv];
           const segVbo = gl.createBuffer();
           gl.bindBuffer(gl.ARRAY_BUFFER, segVbo);
           gl.bufferData(gl.ARRAY_BUFFER, g.segments, gl.STATIC_DRAW);
@@ -3132,13 +3758,16 @@
           gridGpu.push({
             segVbo,
             segVao,
-            sortedMaxTileIndex: g.sortedMaxTileIndex,
-            edgePrefixCounts: g.edgePrefixCounts
+            sortedMaxTileIndex: meta.sortedMaxTileIndex,
+            edgePrefixCounts: meta.edgePrefixCounts
           });
         }
 
         gl.bindBuffer(gl.ARRAY_BUFFER, null);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+
+        // Liberar buffers temporales de CPU ya subidos a VRAM
+        levelData.gpu = null;
 
         const res = { tileVbo, tileFillVao, tileStrokeVao, gridGpu };
         this.levelGpuCache.set(levelData, res);
@@ -3171,54 +3800,13 @@
         for (let rIdx = 0; rIdx < orderedEntries.length; ++rIdx) {
           const entry = orderedEntries[rIdx];
           const rule = entry.rule;
-          if (!rule.enabled || entry.effectiveMetas.length === 0 || rule.fillOpacity <= 0) {
+          if (!rule.enabled || !entry.polyVerts || entry.polyVerts.length === 0 || rule.fillOpacity <= 0) {
             continue;
-          }
-
-          const metas = entry.effectiveMetas;
-          let totalTris = 0;
-          let totalEdges = 0;
-          for (let i = 0; i < metas.length; ++i) {
-            const nv = metas[i].verts.length >> 1;
-            if (nv >= 3) {
-              totalTris += nv - 2;
-              totalEdges += nv;
-            }
-          }
-          if (totalTris === 0) continue;
-
-          const triVerts = new Float32Array(totalTris * 6);
-          const edgeSegs = new Float32Array(totalEdges * 5);
-          let tPtr = 0;
-          let ePtr = 0;
-
-          for (let i = 0; i < metas.length; ++i) {
-            const v = metas[i].verts;
-            const nv = v.length >> 1;
-            if (nv < 3) continue;
-            const x0 = v[0];
-            const y0 = v[1];
-            for (let k = 1; k + 1 < nv; ++k) {
-              triVerts[tPtr++] = x0;
-              triVerts[tPtr++] = y0;
-              triVerts[tPtr++] = v[k * 2];
-              triVerts[tPtr++] = v[k * 2 + 1];
-              triVerts[tPtr++] = v[(k + 1) * 2];
-              triVerts[tPtr++] = v[(k + 1) * 2 + 1];
-            }
-            for (let e = 0; e < nv; ++e) {
-              const ne = (e + 1) % nv;
-              edgeSegs[ePtr++] = v[e * 2];
-              edgeSegs[ePtr++] = v[e * 2 + 1];
-              edgeSegs[ePtr++] = v[ne * 2];
-              edgeSegs[ePtr++] = v[ne * 2 + 1];
-              edgeSegs[ePtr++] = 0;
-            }
           }
 
           const polyVbo = gl.createBuffer();
           gl.bindBuffer(gl.ARRAY_BUFFER, polyVbo);
-          gl.bufferData(gl.ARRAY_BUFFER, triVerts, gl.STATIC_DRAW);
+          gl.bufferData(gl.ARRAY_BUFFER, entry.polyVerts, gl.STATIC_DRAW);
 
           const polyVao = gl.createVertexArray();
           gl.bindVertexArray(polyVao);
@@ -3226,33 +3814,39 @@
           gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
           gl.bindVertexArray(null);
 
-          const lineVbo = gl.createBuffer();
-          gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
-          gl.bufferData(gl.ARRAY_BUFFER, edgeSegs, gl.STATIC_DRAW);
+          let lineVbo = null;
+          let lineVao = null;
+          let edgeCount = 0;
+          if (entry.edgeSegs && entry.edgeSegs.length > 0) {
+            edgeCount = entry.edgeSegs.length / 5;
+            lineVbo = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
+            gl.bufferData(gl.ARRAY_BUFFER, entry.edgeSegs, gl.STATIC_DRAW);
 
-          const lineVao = gl.createVertexArray();
-          gl.bindVertexArray(lineVao);
-          gl.bindBuffer(gl.ARRAY_BUFFER, this.unitQuadVbo);
-          gl.enableVertexAttribArray(0);
-          gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-          gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
-          gl.enableVertexAttribArray(1);
-          gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 20, 0);
-          gl.vertexAttribDivisor(1, 1);
-          gl.enableVertexAttribArray(2);
-          gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 20, 16);
-          gl.vertexAttribDivisor(2, 1);
-          gl.bindVertexArray(null);
+            lineVao = gl.createVertexArray();
+            gl.bindVertexArray(lineVao);
+            gl.bindBuffer(gl.ARRAY_BUFFER, this.unitQuadVbo);
+            gl.enableVertexAttribArray(0);
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
+            gl.enableVertexAttribArray(1);
+            gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 20, 0);
+            gl.vertexAttribDivisor(1, 1);
+            gl.enableVertexAttribArray(2);
+            gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 20, 16);
+            gl.vertexAttribDivisor(2, 1);
+            gl.bindVertexArray(null);
+          }
 
           built.push({
             rule,
             fillRgb: WebGLRenderer.hexToRgb01(rule.fillColor),
             polyVbo,
             polyVao,
-            polyVertCount: totalTris * 3,
+            polyVertCount: entry.polyVerts.length / 2,
             lineVbo,
             lineVao,
-            edgeCount: totalEdges
+            edgeCount
           });
         }
 
@@ -3262,6 +3856,7 @@
       }
 
       render(levelData, visibleCount, camera, options) {
+        if (!levelData) return;
         const gl = this.gl;
         const w = this.width;
         const h = this.height;
@@ -3270,12 +3865,11 @@
           gridVisible,
           showMetaLabels,
           highlightMeta,
-          selectionRules,
           ruleEvaluation,
           ruleEvalKey
         } = options;
 
-        const count = Math.min(visibleCount, levelData.tiles.length);
+        const count = Math.min(visibleCount, levelData.tileCount);
         const gpuRes = this.getLevelGpu(levelData);
 
         const halfW = w * 0.5;
@@ -3344,7 +3938,6 @@
             gl.uniform3fv(slp.uniforms.u_metaColors, this.metaColorsFlat);
             gl.bindVertexArray(g0.segVao);
 
-            // Halo
             gl.uniform1f(slp.uniforms.u_useMetaColors, 0.0);
             gl.uniform3f(slp.uniforms.u_fixedColor, this.bgRgb[0], this.bgRgb[1], this.bgRgb[2]);
             gl.uniform1f(slp.uniforms.u_baseAlpha, 0.8 * 0.92);
@@ -3352,7 +3945,6 @@
             gl.uniform1f(slp.uniforms.u_halfWidthPx, baseGridPx);
             gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, segCount0);
 
-            // Trazo por tipo base
             gl.uniform1f(slp.uniforms.u_useMetaColors, 1.0);
             gl.uniform1f(slp.uniforms.u_baseAlpha, 0.92);
             gl.uniform1f(slp.uniforms.u_dimAlpha, 0.16);
@@ -3386,14 +3978,12 @@
             const rgb = this.gridColorsRgb[lv];
             gl.bindVertexArray(glv.segVao);
 
-            // Halo
             gl.uniform3f(slp.uniforms.u_fixedColor, this.bgRgb[0], this.bgRgb[1], this.bgRgb[2]);
             gl.uniform1f(slp.uniforms.u_baseAlpha, 0.78 * 0.96);
             gl.uniform1f(slp.uniforms.u_dimAlpha, 0.78 * 0.96);
             gl.uniform1f(slp.uniforms.u_halfWidthPx, (levelPx + 1.8) * 0.5);
             gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, segCount);
 
-            // Línea de nivel
             gl.uniform3f(slp.uniforms.u_fixedColor, rgb[0], rgb[1], rgb[2]);
             gl.uniform1f(slp.uniforms.u_baseAlpha, 0.96);
             gl.uniform1f(slp.uniforms.u_dimAlpha, 0.96);
@@ -3403,57 +3993,81 @@
         }
 
         // 5) Reglas de selección (relleno + contorno por orden de capa)
-        const evalData = ruleEvaluation || RuleEngine.evaluateAll(selectionRules, levelData, count);
-        const evalCacheKey = ruleEvalKey || `anon:${count}:${evalData.orderedEntries.length}`;
-        const ruleGpuList = this.getRuleGpuEntries(evalData, evalCacheKey);
-        const fpp = this.flatPolyProg;
+        const hasValidEval = ruleEvaluation && ruleEvaluation.level === levelData.level;
+        if (hasValidEval) {
+          const evalCacheKey = ruleEvalKey || ruleEvaluation.evalKey || `anon:${count}`;
+          const ruleGpuList = this.getRuleGpuEntries(ruleEvaluation, evalCacheKey);
+          const fpp = this.flatPolyProg;
 
-        for (let i = 0; i < ruleGpuList.length; ++i) {
-          const rg = ruleGpuList[i];
-          const rule = rg.rule;
+          for (let i = 0; i < ruleGpuList.length; ++i) {
+            const rg = ruleGpuList[i];
+            const rule = rg.rule;
 
-          gl.useProgram(fpp.prog);
-          gl.uniform2f(fpp.uniforms.u_cam, camera.x, camera.y);
-          gl.uniform1f(fpp.uniforms.u_scale, camera.scale);
-          gl.uniform2f(fpp.uniforms.u_halfView, halfW, halfH);
-          gl.uniform4f(fpp.uniforms.u_color, rg.fillRgb[0], rg.fillRgb[1], rg.fillRgb[2], rule.fillOpacity);
-          gl.bindVertexArray(rg.polyVao);
-          gl.drawArrays(gl.TRIANGLES, 0, rg.polyVertCount);
+            gl.useProgram(fpp.prog);
+            gl.uniform2f(fpp.uniforms.u_cam, camera.x, camera.y);
+            gl.uniform1f(fpp.uniforms.u_scale, camera.scale);
+            gl.uniform2f(fpp.uniforms.u_halfView, halfW, halfH);
+            gl.uniform4f(fpp.uniforms.u_color, rg.fillRgb[0], rg.fillRgb[1], rg.fillRgb[2], rule.fillOpacity);
+            gl.bindVertexArray(rg.polyVao);
+            gl.drawArrays(gl.TRIANGLES, 0, rg.polyVertCount);
 
-          const lv = rule.targetLevel;
-          const hasLevelGrid = gridVisible[lv] && lv >= 1;
-          const borderPx = hasLevelGrid ? baseGridPx * Math.pow(growth, lv) : 2.0;
-          const borderAlpha = hasLevelGrid ? 0.96 : Math.min(1, rule.fillOpacity + 0.25);
-          const borderRgb = hasLevelGrid ? this.gridColorsRgb[lv] : rg.fillRgb;
+            if (rg.lineVao && rg.edgeCount > 0) {
+              const lv = rule.targetLevel;
+              const hasLevelGrid = gridVisible[lv] && lv >= 1;
+              const borderPx = hasLevelGrid ? baseGridPx * Math.pow(growth, lv) : 2.0;
+              const borderAlpha = hasLevelGrid ? 0.96 : Math.min(1, rule.fillOpacity + 0.25);
+              const borderRgb = hasLevelGrid ? this.gridColorsRgb[lv] : rg.fillRgb;
 
-          gl.useProgram(slp.prog);
-          gl.uniform2f(slp.uniforms.u_cam, camera.x, camera.y);
-          gl.uniform1f(slp.uniforms.u_scale, camera.scale);
-          gl.uniform2f(slp.uniforms.u_halfView, halfW, halfH);
-          gl.uniform1f(slp.uniforms.u_dpr, this.dpr);
-          gl.uniform1f(slp.uniforms.u_highlightMeta, -1.0);
-          gl.uniform1f(slp.uniforms.u_useMetaColors, 0.0);
-          gl.uniform3f(slp.uniforms.u_fixedColor, borderRgb[0], borderRgb[1], borderRgb[2]);
-          gl.uniform1f(slp.uniforms.u_baseAlpha, borderAlpha);
-          gl.uniform1f(slp.uniforms.u_dimAlpha, borderAlpha);
-          gl.uniform1f(slp.uniforms.u_halfWidthPx, borderPx * 0.5);
-          gl.bindVertexArray(rg.lineVao);
-          gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, rg.edgeCount);
+              gl.useProgram(slp.prog);
+              gl.uniform2f(slp.uniforms.u_cam, camera.x, camera.y);
+              gl.uniform1f(slp.uniforms.u_scale, camera.scale);
+              gl.uniform2f(slp.uniforms.u_halfView, halfW, halfH);
+              gl.uniform1f(slp.uniforms.u_dpr, this.dpr);
+              gl.uniform1f(slp.uniforms.u_highlightMeta, -1.0);
+              gl.uniform1f(slp.uniforms.u_useMetaColors, 0.0);
+              gl.uniform3f(slp.uniforms.u_fixedColor, borderRgb[0], borderRgb[1], borderRgb[2]);
+              gl.uniform1f(slp.uniforms.u_baseAlpha, borderAlpha);
+              gl.uniform1f(slp.uniforms.u_dimAlpha, borderAlpha);
+              gl.uniform1f(slp.uniforms.u_halfWidthPx, borderPx * 0.5);
+              gl.bindVertexArray(rg.lineVao);
+              gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, rg.edgeCount);
+            }
+          }
         }
 
         gl.bindVertexArray(null);
 
         // 6) Capa 2D superpuesta únicamente para textos
-        this.renderTextOverlay(levelData, count, camera, evalData, showMetaLabels, highlightMeta);
+        this.tctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        this.tctx.clearRect(0, 0, w, h);
+        WebGLRenderer.drawOverlay2D(
+          this.tctx,
+          w,
+          h,
+          this.labelFontFamily,
+          levelData,
+          count,
+          camera,
+          hasValidEval ? ruleEvaluation : null,
+          showMetaLabels,
+          highlightMeta,
+          this.textWidthCache
+        );
       }
 
-      renderTextOverlay(levelData, count, camera, evalData, showMetaLabels, highlightMeta) {
-        const tctx = this.tctx;
-        const w = this.width;
-        const h = this.height;
-        tctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-        tctx.clearRect(0, 0, w, h);
-
+      static drawOverlay2D(
+        tctx,
+        w,
+        h,
+        labelFontFamily,
+        levelData,
+        count,
+        camera,
+        evalData,
+        showMetaLabels,
+        highlightMeta,
+        textWidthCache
+      ) {
         const halfWorldW = (w * 0.5) / camera.scale;
         const halfWorldH = (h * 0.5) / camera.scale;
         const viewMinX = camera.x - halfWorldW;
@@ -3461,112 +4075,138 @@
         const viewMinY = camera.y - halfWorldH;
         const viewMaxY = camera.y + halfWorldH;
 
-        const orderedEntries = evalData.orderedEntries;
-        const REF_SIZE = 100;
-        const UNIT_HEIGHT = 0.84;
-        let lastFontStr = '';
+        if (evalData && evalData.orderedEntries) {
+          const orderedEntries = evalData.orderedEntries;
+          const REF_SIZE = 100;
+          const UNIT_HEIGHT = 0.84;
+          let lastFontStr = '';
+          let textSetupDone = false;
 
-        // 1) Textos de reglas de selección en orden estricto de capas
-        let textSetupDone = false;
-        for (let rIdx = 0; rIdx < orderedEntries.length; ++rIdx) {
-          const entry = orderedEntries[rIdx];
-          const rule = entry.rule;
-          if (!rule.enabled || !rule.labelText || entry.effectiveMetas.length === 0) continue;
+          for (let rIdx = 0; rIdx < orderedEntries.length; ++rIdx) {
+            const entry = orderedEntries[rIdx];
+            const rule = entry.rule;
+            const tm = entry.textMeta;
+            if (!rule.enabled || !rule.labelText || !tm || tm.count === 0) continue;
 
-          if (!textSetupDone) {
-            tctx.save();
-            tctx.textAlign = 'center';
-            tctx.textBaseline = 'middle';
-            tctx.lineJoin = 'round';
-            tctx.strokeStyle = 'rgba(11, 13, 18, 0.72)';
-            textSetupDone = true;
+            if (!textSetupDone) {
+              tctx.save();
+              tctx.textAlign = 'center';
+              tctx.textBaseline = 'middle';
+              tctx.lineJoin = 'round';
+              tctx.strokeStyle = 'rgba(11, 13, 18, 0.72)';
+              textSetupDone = true;
+            }
+
+            const text = rule.labelText;
+            let unitW = textWidthCache.get(text);
+            if (unitW === undefined) {
+              const refFont = `700 ${REF_SIZE}px ${labelFontFamily}`;
+              tctx.font = refFont;
+              lastFontStr = refFont;
+              unitW = Math.max(tctx.measureText(text).width / REF_SIZE, 0.35);
+              textWidthCache.set(text, unitW);
+            }
+
+            tctx.fillStyle = rule.textColor;
+            const centroids = tm.centroids;
+            const bboxes = tm.bboxes;
+            const ecOffsets = tm.ecOffsets;
+            const ec = tm.ec;
+
+            for (let i = 0; i < tm.count; ++i) {
+              const bo = i * 4;
+              const minX = bboxes[bo];
+              const maxX = bboxes[bo + 1];
+              const minY = bboxes[bo + 2];
+              const maxY = bboxes[bo + 3];
+              if (
+                maxX < viewMinX || minX > viewMaxX ||
+                maxY < viewMinY || minY > viewMaxY
+              ) {
+                continue;
+              }
+              if ((maxX - minX) * camera.scale < 4.5 && (maxY - minY) * camera.scale < 4.5) {
+                continue;
+              }
+
+              const maxWorldFont = RuleEngine.computeMaxWorldFontSizeFlat(
+                ec,
+                ecOffsets[i] * 3,
+                ecOffsets[i + 1] * 3,
+                unitW,
+                UNIT_HEIGHT,
+                0.86
+              );
+              const rawFontPx = maxWorldFont * camera.scale;
+              if (rawFontPx < 4.5) continue;
+
+              const quantizedPx = Math.round(rawFontPx * 2) * 0.5;
+              const fontStr = `700 ${quantizedPx.toFixed(1)}px ${labelFontFamily}`;
+              if (fontStr !== lastFontStr) {
+                tctx.font = fontStr;
+                lastFontStr = fontStr;
+              }
+
+              const sx = w * 0.5 + (centroids[i * 2] - camera.x) * camera.scale;
+              const sy = h * 0.5 - (centroids[i * 2 + 1] - camera.y) * camera.scale;
+              tctx.lineWidth = Math.max(1.2, Math.min(4.5, quantizedPx * 0.14));
+              tctx.strokeText(text, sx, sy + quantizedPx * 0.04);
+              tctx.fillText(text, sx, sy + quantizedPx * 0.04);
+            }
           }
-
-          const text = rule.labelText;
-          let unitW = this.textWidthCache.get(text);
-          if (unitW === undefined) {
-            const refFont = `700 ${REF_SIZE}px ${this.labelFontFamily}`;
-            tctx.font = refFont;
-            lastFontStr = refFont;
-            unitW = Math.max(tctx.measureText(text).width / REF_SIZE, 0.35);
-            this.textWidthCache.set(text, unitW);
-          }
-
-          tctx.fillStyle = rule.textColor;
-          const matches = entry.effectiveMetas;
-
-          for (let i = 0; i < matches.length; ++i) {
-            const m = matches[i];
-            if (
-              m.maxX < viewMinX || m.minX > viewMaxX ||
-              m.maxY < viewMinY || m.minY > viewMaxY
-            ) {
-              continue;
-            }
-            if ((m.maxX - m.minX) * camera.scale < 4.5 && (m.maxY - m.minY) * camera.scale < 4.5) {
-              continue;
-            }
-
-            const maxWorldFont = RuleEngine.computeMaxWorldFontSize(m, unitW, UNIT_HEIGHT, 0.86);
-            const rawFontPx = maxWorldFont * camera.scale;
-            if (rawFontPx < 4.5) continue;
-
-            const quantizedPx = Math.round(rawFontPx * 2) * 0.5;
-            const fontStr = `700 ${quantizedPx.toFixed(1)}px ${this.labelFontFamily}`;
-            if (fontStr !== lastFontStr) {
-              tctx.font = fontStr;
-              lastFontStr = fontStr;
-            }
-
-            const sx = w * 0.5 + (m.cx - camera.x) * camera.scale;
-            const sy = h * 0.5 - (m.cy - camera.y) * camera.scale;
-            tctx.lineWidth = Math.max(1.2, Math.min(4.5, quantizedPx * 0.14));
-            tctx.strokeText(text, sx, sy + quantizedPx * 0.04);
-            tctx.fillText(text, sx, sy + quantizedPx * 0.04);
+          if (textSetupDone) {
+            tctx.restore();
           }
         }
-        if (textSetupDone) {
-          tctx.restore();
-        }
 
-        // 2) Etiquetas base H0, T0, F0, P0
-        if (showMetaLabels && camera.scale >= 12 && count > 0) {
-          const baseMetas = levelData.baseMetas;
+        if (showMetaLabels && camera.scale >= 12 && count > 0 && levelData.baseMetaOverlay) {
+          const bm = levelData.baseMetaOverlay;
           const fontSize = Math.max(10, Math.min(14, Math.round(camera.scale * 0.34)));
-          const labelPretty = { H0: 'H₀', T0: 'T₀', F0: 'F₀', P0: 'P₀' };
+          const typeByCode = ['H0', 'T0', 'F0', 'P0'];
+          const labelPretty = ['H₀', 'T₀', 'F₀', 'P₀'];
+          const hlMap = { H0: 0, T0: 1, F0: 2, P0: 3 };
+          const hlCode = highlightMeta && hlMap[highlightMeta] !== undefined ? hlMap[highlightMeta] : -1;
 
           tctx.save();
-          tctx.font = `700 ${fontSize}px ${this.labelFontFamily}`;
+          tctx.font = `700 ${fontSize}px ${labelFontFamily}`;
           tctx.textAlign = 'center';
           tctx.textBaseline = 'middle';
 
           const padX = 5;
           const boxH = fontSize + 5;
-          const boxWidths = {
-            H0: tctx.measureText('H₀').width + padX * 2,
-            T0: tctx.measureText('T₀').width + padX * 2,
-            F0: tctx.measureText('F₀').width + padX * 2,
-            P0: tctx.measureText('P₀').width + padX * 2
-          };
+          const boxWidths = [
+            tctx.measureText('H₀').width + padX * 2,
+            tctx.measureText('T₀').width + padX * 2,
+            tctx.measureText('F₀').width + padX * 2,
+            tctx.measureText('P₀').width + padX * 2
+          ];
           tctx.lineWidth = 1;
 
-          for (let i = 0; i < baseMetas.length; ++i) {
-            const m = baseMetas[i];
-            if (m.maxTileIndex >= count) continue;
-            if (highlightMeta && m.type !== highlightMeta) continue;
+          const maxTiles = bm.maxTileIndex;
+          const typeCodes = bm.typeCode;
+          const bboxes = bm.bboxes;
+          const centroids = bm.centroids;
+
+          for (let i = 0; i < bm.count; ++i) {
+            if (maxTiles[i] >= count) continue;
+            const tc = typeCodes[i];
+            if (hlCode >= 0 && tc !== hlCode) continue;
+
+            const bo = i * 4;
             if (
-              m.maxX < viewMinX || m.minX > viewMaxX ||
-              m.maxY < viewMinY || m.minY > viewMaxY
+              bboxes[bo + 1] < viewMinX || bboxes[bo] > viewMaxX ||
+              bboxes[bo + 3] < viewMinY || bboxes[bo + 2] > viewMaxY
             ) {
               continue;
             }
 
-            const sx = w * 0.5 + (m.cx - camera.x) * camera.scale;
-            const sy = h * 0.5 - (m.cy - camera.y) * camera.scale;
-            const boxW = boxWidths[m.type];
+            const sx = w * 0.5 + (centroids[i * 2] - camera.x) * camera.scale;
+            const sy = h * 0.5 - (centroids[i * 2 + 1] - camera.y) * camera.scale;
+            const boxW = boxWidths[tc];
+            const typeName = typeByCode[tc];
 
             tctx.fillStyle = 'rgba(11, 13, 18, 0.82)';
-            tctx.strokeStyle = PALETTE.metaOutline[m.type];
+            tctx.strokeStyle = PALETTE.metaOutline[typeName];
             tctx.beginPath();
             if (typeof tctx.roundRect === 'function') {
               tctx.roundRect(sx - boxW * 0.5, sy - boxH * 0.5, boxW, boxH, 5);
@@ -3577,7 +4217,7 @@
             tctx.stroke();
 
             tctx.fillStyle = '#ffffff';
-            tctx.fillText(labelPretty[m.type], sx, sy + 0.5);
+            tctx.fillText(labelPretty[tc], sx, sy + 0.5);
           }
 
           tctx.restore();
@@ -3678,6 +4318,8 @@
       const textOverlay = document.getElementById('textOverlay');
       const renderer = createRenderer(canvas, textOverlay);
       const camera = new ViewportCamera();
+      const workerClient = new HatWorkerClient('hatWorkerSource');
+      const LEVEL_TILE_COUNTS = [4, 25, 169, 1156, 7921, 54289, 372100];
 
       const ui = {
         slider: document.getElementById('tileCountSlider'),
@@ -3715,6 +4357,8 @@
         chkAutoFit: document.getElementById('chkAutoFit'),
         zoomReadout: document.getElementById('zoomReadout'),
         engineReadout: document.getElementById('engineReadout'),
+        loadingPill: document.getElementById('loadingPill'),
+        loadingText: document.getElementById('loadingText'),
         // Pestañas panel derecho
         tabBtnRules: document.getElementById('tabBtnRules'),
         tabBtnLegend: document.getElementById('tabBtnLegend'),
@@ -3916,6 +4560,7 @@
 
       const state = {
         level: 2,
+        pendingLevel: 2,
         visibleCount: 169,
         levelData: null,
         autoFit: true,
@@ -3928,10 +4573,11 @@
         selectionRules: [],
         rulesRevision: 0,
         ruleEvalKey: null,
+        requestedEvalKey: null,
         lastRulesDomKey: null,
         ruleEvaluation: null,
         editingRuleId: null,
-        needsRender: true
+        needsRender: false
       };
 
       const metrics = {
@@ -3939,6 +4585,12 @@
         syncUICount: 0,
         renderCount: 0,
         lastFrameMs: 0,
+        workerBuildMs: 0,
+        workerEvalMs: 0,
+        transferredBytes: 0,
+        workerActive: true,
+        maxLevel: HatEngine.MAX_LEVEL,
+        isBusy: () => workerClient.isBusy(),
         backend: renderer.isWebGL2 ? 'webgl2' : 'canvas2d',
         geometry: Geometry,
         hatEngine: HatEngine,
@@ -3947,8 +4599,24 @@
       window.__hatMetrics = metrics;
 
       if (ui.engineReadout) {
-        ui.engineReadout.textContent = renderer.isWebGL2 ? 'WebGL2' : 'Canvas 2D';
+        ui.engineReadout.textContent = renderer.isWebGL2 ? 'WebGL2 + Worker' : 'Canvas 2D + Worker';
       }
+
+      workerClient.onBusyChange = (busy) => {
+        if (ui.loadingPill) {
+          ui.loadingPill.classList.toggle('visible', busy);
+        }
+      };
+
+      workerClient.onTelemetry = (info) => {
+        if (info.kind === 'build') {
+          metrics.workerBuildMs = info.buildMs;
+          metrics.transferredBytes += info.transferredBytes;
+        } else if (info.kind === 'eval') {
+          metrics.workerEvalMs = info.evalMs;
+          metrics.transferredBytes += info.transferredBytes;
+        }
+      };
 
       function bumpRulesRevision() {
         state.rulesRevision += 1;
@@ -3957,46 +4625,66 @@
       function recomputeRuleEvaluation() {
         if (!state.levelData) return;
         const key = `${state.level}:${state.visibleCount}:${state.rulesRevision}`;
-        if (state.ruleEvaluation && state.ruleEvalKey === key) return;
-        state.ruleEvaluation = RuleEngine.evaluateAll(
-          state.selectionRules,
-          state.levelData,
-          state.visibleCount
+        if (state.ruleEvalKey === key) return;
+
+        if (state.selectionRules.length === 0) {
+          state.ruleEvaluation = RuleEngine.createEmptyEvaluation([], state.level, state.visibleCount);
+          state.ruleEvalKey = key;
+          state.requestedEvalKey = key;
+          metrics.evalCount += 1;
+          return;
+        }
+
+        if (state.requestedEvalKey === key) return;
+        state.requestedEvalKey = key;
+
+        const reqLevel = state.level;
+        const reqVisible = state.visibleCount;
+        const reqRevision = state.rulesRevision;
+        const plainRules = state.selectionRules.map((r) => ({ ...r }));
+
+        workerClient.evaluateRules(
+          {
+            level: reqLevel,
+            visibleCount: reqVisible,
+            rules: plainRules,
+            evalKey: key
+          },
+          (evalResult) => {
+            if (
+              state.level !== reqLevel ||
+              state.visibleCount !== reqVisible ||
+              state.rulesRevision !== reqRevision
+            ) {
+              return;
+            }
+            state.ruleEvaluation = evalResult;
+            state.ruleEvalKey = evalResult.evalKey;
+            metrics.evalCount += 1;
+            state.lastRulesDomKey = null;
+            renderRulesList();
+            requestRender();
+          }
         );
-        state.ruleEvalKey = key;
-        metrics.evalCount += 1;
       }
 
       function getActiveHighlight() {
         return state.hoveredMeta || state.selectedMeta;
       }
 
-      function computeVisibleBounds(levelDataOrTiles, count) {
-        if (levelDataOrTiles && levelDataOrTiles.boundsPrefix) {
-          const bp = levelDataOrTiles.boundsPrefix;
-          const n = Math.max(1, Math.min(count, levelDataOrTiles.tiles.length));
-          const off = n * 4;
-          return {
-            minX: bp[off],
-            maxX: bp[off + 1],
-            minY: bp[off + 2],
-            maxY: bp[off + 3]
-          };
+      function computeVisibleBounds(levelData, count) {
+        if (!levelData || !levelData.boundsPrefix) {
+          return { minX: -10, maxX: 10, minY: -10, maxY: 10 };
         }
-        const tiles = levelDataOrTiles;
-        let minX = Infinity;
-        let maxX = -Infinity;
-        let minY = Infinity;
-        let maxY = -Infinity;
-        const n = Math.min(count, tiles.length);
-        for (let i = 0; i < n; ++i) {
-          const t = tiles[i];
-          if (t.minX < minX) minX = t.minX;
-          if (t.maxX > maxX) maxX = t.maxX;
-          if (t.minY < minY) minY = t.minY;
-          if (t.maxY > maxY) maxY = t.maxY;
-        }
-        return { minX, maxX, minY, maxY };
+        const bp = levelData.boundsPrefix;
+        const n = Math.max(1, Math.min(count, levelData.tileCount));
+        const off = n * 4;
+        return {
+          minX: bp[off],
+          maxX: bp[off + 1],
+          minY: bp[off + 2],
+          maxY: bp[off + 3]
+        };
       }
 
       // Sincroniza las opciones válidas de "Dentro de" (solo niveles > targetLevel)
@@ -4163,7 +4851,9 @@
         container.appendChild(hint);
 
         const uiOrdered = RuleEngine.sortForUI(state.selectionRules);
-        const evalById = state.ruleEvaluation ? state.ruleEvaluation.byId : new Map();
+        const evalById = (state.ruleEvaluation && state.ruleEvaluation.level === state.level)
+          ? state.ruleEvaluation.byId
+          : new Map();
 
         for (const rule of uiOrdered) {
           const entry = evalById.get(rule.id) || {
@@ -4306,7 +4996,8 @@
       }
 
       function updateMetaAndGridCounts() {
-        const n = Math.min(state.visibleCount, state.levelData.tiles.length);
+        if (!state.levelData) return;
+        const n = Math.min(state.visibleCount, state.levelData.tileCount);
         const prefix = state.levelData.tileMetaPrefix;
         const pOff = n * 4;
         const counts = {
@@ -4319,9 +5010,9 @@
           ui.metaCounts[key].textContent = `${counts[key].toLocaleString('es-AR')} tes.`;
         }
 
-        const gridLevels = state.levelData.gpu.gridLevels;
+        const gridMeta = state.levelData.gridMeta;
         for (let lv = 0; lv <= HatEngine.MAX_GRID_LEVEL; ++lv) {
-          const completeVisible = HatEngine.countCompleteBefore(gridLevels[lv].sortedMaxTileIndex, n);
+          const completeVisible = HatEngine.countCompleteBefore(gridMeta[lv].sortedMaxTileIndex, n);
           ui.gridCounts[lv].textContent = completeVisible > 0
             ? completeVisible.toLocaleString('es-AR')
             : '—';
@@ -4344,8 +5035,9 @@
       }
 
       function syncUI() {
+        if (!state.levelData) return;
         metrics.syncUICount += 1;
-        const maxCount = state.levelData.tiles.length;
+        const maxCount = state.levelData.tileCount;
         ui.slider.max = String(maxCount);
         ui.slider.value = String(state.visibleCount);
         ui.countValue.textContent = state.visibleCount.toLocaleString('es-AR');
@@ -4379,24 +5071,22 @@
       }
 
       function fitCurrentView() {
+        if (!state.levelData) return;
         const bounds = computeVisibleBounds(state.levelData, state.visibleCount);
         camera.fitBounds(bounds, renderer.width, renderer.height);
         syncZoomUI();
         requestRender();
       }
 
-      function setLevel(newLevel, showAllInLevel = false) {
-        const clamped = Math.max(0, Math.min(HatEngine.MAX_LEVEL, newLevel));
+      let levelLoadToken = 0;
+
+      function applyLoadedLevel(levelData, clamped, getVisibleFn, shouldAutoFit) {
         state.level = clamped;
-        state.levelData = HatEngine.getLevelData(clamped);
+        state.pendingLevel = clamped;
+        state.levelData = levelData;
+        state.visibleCount = getVisibleFn(levelData);
 
-        if (showAllInLevel) {
-          state.visibleCount = state.levelData.tiles.length;
-        } else {
-          state.visibleCount = Math.max(1, Math.min(state.visibleCount, state.levelData.tiles.length));
-        }
-
-        if (state.autoFit) {
+        if (shouldAutoFit) {
           const bounds = computeVisibleBounds(state.levelData, state.visibleCount);
           camera.fitBounds(bounds, renderer.width, renderer.height);
         }
@@ -4404,22 +5094,60 @@
         requestRender();
       }
 
+      function loadAndApplyLevel(targetLevel, getVisibleFn, shouldAutoFit) {
+        const clamped = Math.max(0, Math.min(HatEngine.MAX_LEVEL, targetLevel));
+        const token = ++levelLoadToken;
+        state.pendingLevel = clamped;
+
+        if (workerClient.levelCache.has(clamped)) {
+          applyLoadedLevel(workerClient.levelCache.get(clamped), clamped, getVisibleFn, shouldAutoFit);
+          return Promise.resolve();
+        }
+
+        if (ui.loadingText) {
+          ui.loadingText.textContent = `Generando Nivel ${clamped}...`;
+        }
+
+        return workerClient.getLevel(clamped).then((levelData) => {
+          if (token !== levelLoadToken) return;
+          applyLoadedLevel(levelData, clamped, getVisibleFn, shouldAutoFit);
+        });
+      }
+
+      function setLevel(newLevel, showAllInLevel = false) {
+        const clamped = Math.max(0, Math.min(HatEngine.MAX_LEVEL, newLevel));
+        return loadAndApplyLevel(
+          clamped,
+          (ld) => (showAllInLevel ? ld.tileCount : Math.max(1, Math.min(state.visibleCount, ld.tileCount))),
+          state.autoFit
+        );
+      }
+
       function setVisibleCount(newCount) {
-        let target = Math.max(1, Math.round(newCount));
+        if (!state.levelData) return;
+        const target = Math.max(1, Math.round(newCount));
 
-        while (target > state.levelData.tiles.length && state.level < HatEngine.MAX_LEVEL) {
-          state.level += 1;
-          state.levelData = HatEngine.getLevelData(state.level);
+        let targetLevel = state.level;
+        while (targetLevel < HatEngine.MAX_LEVEL && target > LEVEL_TILE_COUNTS[targetLevel]) {
+          targetLevel += 1;
         }
 
-        state.visibleCount = Math.min(target, state.levelData.tiles.length);
-
-        if (state.autoFit) {
-          const bounds = computeVisibleBounds(state.levelData, state.visibleCount);
-          camera.fitBounds(bounds, renderer.width, renderer.height);
+        if (targetLevel === state.level) {
+          state.visibleCount = Math.min(target, state.levelData.tileCount);
+          if (state.autoFit) {
+            const bounds = computeVisibleBounds(state.levelData, state.visibleCount);
+            camera.fitBounds(bounds, renderer.width, renderer.height);
+          }
+          syncUI();
+          requestRender();
+          return;
         }
-        syncUI();
-        requestRender();
+
+        loadAndApplyLevel(
+          targetLevel,
+          (ld) => Math.min(target, ld.tileCount),
+          state.autoFit
+        );
       }
 
       function requestRender() {
@@ -4431,6 +5159,7 @@
 
       function frame() {
         state.needsRender = false;
+        if (!state.levelData) return;
         const t0 = performance.now();
         recomputeRuleEvaluation();
         renderer.render(state.levelData, state.visibleCount, camera, {
@@ -4594,8 +5323,8 @@
       ui.btnAdd10.addEventListener('click', () => setVisibleCount(state.visibleCount + 10));
       ui.btnSub1.addEventListener('click', () => setVisibleCount(state.visibleCount - 1));
       ui.btnSub10.addEventListener('click', () => setVisibleCount(state.visibleCount - 10));
-      ui.btnLevelUp.addEventListener('click', () => setLevel(state.level + 1, true));
-      ui.btnLevelDown.addEventListener('click', () => setLevel(state.level - 1, true));
+      ui.btnLevelUp.addEventListener('click', () => setLevel(state.pendingLevel + 1, true));
+      ui.btnLevelDown.addEventListener('click', () => setLevel(state.pendingLevel - 1, true));
 
       // Eventos de UI — Grillas de metateselas (niveles 0..4)
       ui.chkGrids.forEach((chk, lv) => {
@@ -4789,15 +5518,7 @@
       ui.ruleLayer.value = String(getSuggestedNextLayer());
       renderer.resize();
       renderMetaPreviews();
-      state.levelData = HatEngine.getLevelData(state.level);
-      state.visibleCount = state.levelData.tiles.length;
-      camera.fitBounds(
-        computeVisibleBounds(state.levelData, state.visibleCount),
-        renderer.width,
-        renderer.height
-      );
-      syncUI();
-      frame();
+      loadAndApplyLevel(state.level, (ld) => ld.tileCount, true);
     })();
   </script>
 </body>

@@ -4,6 +4,25 @@ Este archivo documenta cada paso y funcionalidad agregada en la evolución del v
 
 ---
 
+## Escalón 2 — Web Worker + TypedArrays planos (Cálculo asíncrono hasta Nivel 6)
+
+### Objetivo
+Evitar bloqueos de la interfaz al expandir a generaciones altas (**Nivel 5** y **Nivel 6**) y reducir drásticamente la presión de memoria y *Garbage Collector* reemplazando objetos por **TypedArrays planos** transferidos en *zero-copy*.
+
+### Qué se agregó
+1. **Web Worker autocontenido (`#hatWorkerSource` + `HatWorkerClient`)**:
+   - Generación del teselado y evaluación de reglas trasladadas a un **Blob Web Worker** integrado en [index.html](index.html) (compatible tanto por HTTP como abriendo el HTML directo).
+   - Pasada de conteo memoizada sobre el DAG de `MetaTile` para asignar de una sola vez `TypedArrays` de tamaño exacto (`Float32Array`, `Int32Array`, `Uint8Array`, `Float64Array`), eliminando la creación de miles de objetos JS y arrays temporales durante la recursión.
+   - Transferencia *zero-copy* mediante `Transferable` hacia el hilo principal de `tileInstances`, `tileMetaPrefix`, `boundsPrefix`, `gridLevels[0..4]`, `baseMetaOverlay`, y los buffers ya triangulados de reglas (`polyVerts`, `edgeSegs`, `textMeta`).
+   - Liberación de los buffers de CPU (`levelData.gpu = null`) una vez subidos a los VBOs de WebGL2.
+2. **Evaluación asíncrona de reglas con *coalescing* y soporte hasta Nivel 6 (`372.100` teselas)**:
+   - `MAX_LEVEL = 6` (`372.100` teselas; `142.129` metateselas de Niv. 0, `20.737` de Niv. 1, `3.025` de Niv. 2, `442` de Niv. 3, `64` de Niv. 4) y `camera.minScale = 0.04` para encuadrar el nivel completo.
+   - Indicador no bloqueante `#loadingPill` durante la generación de niveles pesados y manejo de clics consecutivos (`pendingLevel`) sin bloquear la UI.
+   - Evaluador de reglas en el Worker sin `Set`s por regla (tablas planas `Int32Array`/`Uint8Array` + triangulación directa en Worker) con estrategia *latest-wins* para no encolar trabajo obsoleto al arrastrar el slider.
+   - Verificado en Chrome Headless (`WebGL2 + Worker`, `75` ticks de hilo principal sin bloqueo durante la generación de Nivel 6 en `1248.4 ms`, `51.26 MB` transferidos, `3.1 ms` de evaluación de reglas en Nivel 4 y `80.6 ms` en Nivel 6, `0` recálculos en zoom y `0` errores de consola/WebGL).
+
+---
+
 ## Escalón 1 — Optimización de UI/Eventos y Renderizado en WebGL2
 
 ### Objetivo

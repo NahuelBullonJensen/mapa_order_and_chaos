@@ -1,6 +1,6 @@
 # The Hat — Visualizador Interactivo de Teselado Aperiódico
 
-Aplicación web interactiva autocontenida en **un solo archivo HTML** ([index.html](index.html)) desarrollada con **WebGL2** (+ capa 2D superpuesta para textos) y **JavaScript puro**, diseñada para explorar el teselado aperiódico de la monotesela **The Hat** (*"An aperiodic monotile"*, Smith, Myers, Kaplan y Goodman-Strauss, 2023).
+Aplicación web interactiva autocontenida en **un solo archivo HTML** ([index.html](index.html)) desarrollada con **WebGL2** (+ capa 2D superpuesta para textos), **Web Worker con TypedArrays planos** y **JavaScript puro**, diseñada para explorar el teselado aperiódico de la monotesela **The Hat** (*"An aperiodic monotile"*, Smith, Myers, Kaplan y Goodman-Strauss, 2023).
 
 El proyecto se construye de manera iterativa, documentando cada cambio en este documento y en [CHANGELOG.md](CHANGELOG.md).
 
@@ -50,7 +50,7 @@ Cada nivel jerárquico de metateselas puede activarse o desactivarse de manera i
 | **Nivel 3** | `H₃, T₃, P₃, F₃` | Verde (`#22e55c`) | `1.52×` (`1.15³`) |
 | **Nivel 4** | `H₄, T₄, P₄, F₄` | Amarillo (`#ffe600`) | `1.75×` (`1.15⁴`) |
 
-Para poder explorar las grillas completas de los cuatro niveles superiores, el motor soporta generaciones hasta **Nivel 5 (`54.289` teselas)**, donde la grilla de Nivel 4 despliega los 10 polígonos completos (`3×H₄, 1×T₄, 3×P₄, 3×F₄`).
+Para poder explorar las grillas completas de los cuatro niveles superiores, el motor soporta generaciones hasta **Nivel 6 (`372.100` teselas)** de forma asíncrona sin congelar la interfaz.
 
 ---
 
@@ -74,17 +74,16 @@ Aunque toda la aplicación reside en un único archivo HTML sin dependencias ext
 1. **`Geometry`**:
    - Primitivas vectoriales 2D, coordenadas hexagonales (`hexPt`) y álgebra de matrices afines $2 \times 3$ (`mul`, `inv`, `trot`, `ttrans`, `rotAbout`, `matchTwo`, `intersect`).
    - Definición del contorno canónico de 13 vértices de *The Hat* (`HAT_OUTLINE`).
-2. **`HatEngine`**:
-   - Implementación del sistema jerárquico de sustitución de cuatro metateselas **H, T, P, F**.
-   - Construcción del parche de 29 metateselas (`constructPatch`) y extracción de las nuevas superteselas (`constructMetatiles`) para generar niveles de sustitución bajo demanda con caché:
+2. **`HatWorker` + `HatWorkerClient` (`#hatWorkerSource`)**:
+   - Implementación del sistema jerárquico de sustitución de cuatro metateselas **H, T, P, F** ejecutado en un **Blob Web Worker** en segundo plano para no bloquear el hilo principal:
      - **Nivel 0**: 4 teselas (clúster base `H₀`)
      - **Nivel 1**: 25 teselas (`10` metateselas de Niv. 0, `1` de Niv. 1)
      - **Nivel 2**: 169 teselas (`64` de Niv. 0, `10` de Niv. 1, `1` de Niv. 2)
      - **Nivel 3**: 1.156 teselas (`442` de Niv. 0, `64` de Niv. 1, `10` de Niv. 2, `1` de Niv. 3)
      - **Nivel 4**: 7.921 teselas (`3.025` de Niv. 0, `442` de Niv. 1, `64` de Niv. 2, `10` de Niv. 3, `1` de Niv. 4)
      - **Nivel 5**: 54.289 teselas (`20.737` de Niv. 0, `3.025` de Niv. 1, `442` de Niv. 2, `64` de Niv. 3, `10` de Niv. 4)
-   - Aplanamiento de vértices en coordenadas de mundo (`Float64Array`), cálculo de *bounding boxes* por tesela y ordenamiento radial desde el centro para permitir aumentar la cantidad de teselas de forma continua y orgánica sin huecos.
-   - Cada tesela conserva metadatos (`id`, `label`, `isReflected`, `matrix`, `centroid`) pensados para futuras iteraciones (coloreado por tipo, inspección, capas de superteselas, animaciones, etc.).
+     - **Nivel 6**: 372.100 teselas (`142.129` de Niv. 0, `20.737` de Niv. 1, `3.025` de Niv. 2, `442` de Niv. 3, `64` de Niv. 4)
+   - Empaquetado directo en **TypedArrays planos** (`Float32Array`, `Int32Array`, `Uint8Array`) sin objetos por tesela y transferencia *zero-copy* (`Transferable`) de buffers listos para WebGL2 y de reglas ya trianguladas.
 3. **`ViewportCamera`**:
    - Conversión bidireccional entre coordenadas de mundo y pantalla (con eje $Y$ matemático hacia arriba).
    - *Pan*, *zoom* centrado en el puntero y cálculo de encuadre automático (`fitBounds`) respetando el margen del panel lateral.
@@ -109,6 +108,7 @@ El detalle paso a paso de cada iteración se mantiene en [CHANGELOG.md](CHANGELO
 - **Iteración 6**: Persistencia automática de reglas en `localStorage` con validación/sanitización defensiva al recargar la página, auto-ajuste de generación inicial para mostrar las reglas restauradas, indicador de estado de guardado y respaldo portable mediante **Exportar / Importar JSON** y **Limpiar**.
 - **Iteración 7**: Conteo y renderizado efectivos con prioridad de capas (`RuleEngine.evaluateAll`): resolución exacta tesela por tesela para descontar automáticamente de las reglas inferiores cualquier metatesela cubierta por una regla activa de capa superior, evitando conteos duplicados y textos/colores superpuestos.
 - **Escalón 1**: Migración del renderizado geométrico a **WebGL2** instanciado (`WebGLRenderer`) + `<canvas id="textOverlay">` exclusivo para textos, triangulación exacta de *The Hat*, buffers prefijo $O(1)/O(\log M)$, memoización de `RuleEngine.evaluateAll` y desacople total de `syncUI()` durante el zoom.
+- **Escalón 2**: Generación de teselado y evaluación de reglas en **Blob Web Worker** usando **TypedArrays planos** sin objetos por tesela, transferencia *zero-copy* (`Transferable`), liberación de copias CPU tras subir a VRAM y soporte fluido hasta **Nivel 6 (`372.100` teselas)**.
 
 ---
 
