@@ -22,6 +22,8 @@
   <script defer src="./algoritmo_3_transductores_y_cuatro_colores/transducer-view.js"></script>
   <script defer src="./algoritmo_4_seguimiento_y_h7h8/followup-engine.js"></script>
   <script defer src="./algoritmo_4_seguimiento_y_h7h8/followup-view.js"></script>
+  <script defer src="./resumen_comparativo/comparador-engine.js"></script>
+  <script defer src="./resumen_comparativo/comparador-view.js"></script>
   <script defer src="./js/page-app.js"></script>
 </head>
 <body>
@@ -39,7 +41,8 @@
     </p>
     <div class="hero-meta-row">
       <span class="meta-pill">Artículos originales: <a href="https://www.chiark.greenend.org.uk/~sgtatham/quasiblog/aperiodic-tilings/" target="_blank" rel="noopener noreferrer">Tatham (2023)</a> · <a href="https://www.chiark.greenend.org.uk/~sgtatham/quasiblog/aperiodic-spectre/" target="_blank" rel="noopener noreferrer">Spectre/4-Col</a> · <a href="https://www.chiark.greenend.org.uk/~sgtatham/quasiblog/aperiodic-transducers/" target="_blank" rel="noopener noreferrer">Beyond the wall</a> · <a href="https://www.chiark.greenend.org.uk/~sgtatham/quasiblog/aperiodic-followup/" target="_blank" rel="noopener noreferrer">Follow-up (2024)</a></span>
-      <span class="meta-pill">Arquitectura modular: <code>common/</code> + <code>algo_1..4</code></span>
+      <span class="meta-pill">Arquitectura modular: <code>common/</code> + <code>algo_1..4</code> + <code>resumen_comparativo/</code> + <code>mapa_juego/</code></span>
+      <span class="meta-pill">Herramienta aplicada: <a href="./mapa_juego.html"><strong>Estudio de Mapa de Juego (Reglas, Kites y Gusanos) →</strong></a></span>
       <span class="meta-pill">Motor exacto sobre enteros <code>Z[ω]</code>, autómatas y aristas <code>H7/H8</code></span>
     </div>
   </header>
@@ -62,9 +65,10 @@
         <li><a class="toc-link" href="#cap-12"><span class="toc-num">12</span>H7/H8 y el Anti-Sombrero</a></li>
         <li><a class="toc-link" href="#cap-13"><span class="toc-num">13</span>Pentagrids y singulares Hat</a></li>
         <li><a class="toc-link" href="#cap-14"><span class="toc-num">14</span>Estrellas, hélices y HHTPFFF</a></li>
+        <li><a class="toc-link" href="#cap-15"><span class="toc-num">15</span>Resumen y arena en paralelo</a></li>
       </ul>
       <div class="toc-footer">
-        Cada gráfico ejecuta en vivo la implementación real de <code>common/</code> y los 4 módulos algoritmicos.
+        Cada gráfico ejecuta en vivo la implementación real de <code>common/</code>, los 4 módulos algoritmicos y el comparador paralelo.
       </div>
     </nav>
 
@@ -1148,6 +1152,149 @@
         </div>
 
         <div class="lab-container" id="lab-ch14"></div>
+      </section>
+
+      <!-- CAPÍTULO 15 -->
+      <section class="chapter" id="cap-15">
+        <div class="chapter-intro-grid">
+          <div class="chapter-text">
+            <div class="chapter-header">
+              <div class="chapter-kicker">Capítulo 15 · Síntesis Comparativa y Arena en Paralelo</div>
+              <h2>Comparativa final: rendimiento, pasos, límites y para qué usar cada algoritmo</h2>
+            </div>
+
+            <div class="prose">
+              <p>
+                A lo largo de los 14 capítulos vimos cuatro generaciones de ideas sobre <strong>The Hat</strong>.
+                No existe un «mejor algoritmo universal»: cada uno intercambia <strong>simplicidad de arranque</strong>,
+                <strong>capacidad de crecer al infinito</strong>, <strong>tamaño de tabla precomputada</strong> y <strong>garantías algebraicas</strong>.
+              </p>
+              <ul>
+                <li>
+                  <strong>¿Solo necesitas dibujar una lámina, SVG o nivel de tamaño fijo?</strong> El <strong>Algoritmo 1</strong> (poda recursiva DFS) es el más fácil de programar sin tablas previas y poda más del 85&nbsp;% del árbol innecesario.
+                </li>
+                <li>
+                  <strong>¿Tu aplicación hace pan y zoom hacia el infinito?</strong> El <strong>Algoritmo 2</strong> (caminante <code>kitemap/metamap</code>) inventa ancestros sobre la marcha en <code>O(1)</code> amortizado por sombrero sin límite espacial.
+                  <button type="button" class="inline-action" data-cmd="ch15-use-infinite">Elegir caso: Mapa infinito (Alg. 2)</button>
+                </li>
+                <li>
+                  <strong>¿Necesitas 4 colores sin conflictos o cruzar muros en memoria <code>O(1)</code>?</strong> El <strong>Algoritmo 3</strong> separa la quiralidad en <code>H[3]</code> para garantizar 4 colores sin choques y convierte pasos de frontera en estados finitos deterministas sobre <code>10-Hex</code> o <code>HHTPFFF</code>.
+                  <button type="button" class="inline-action" data-cmd="ch15-use-walls">Elegir caso: Muros O(k) (Alg. 3B)</button>
+                </li>
+                <li>
+                  <strong>¿Tienes un parche sin etiquetas o investigas <code>ℂ²</code> / <code>H7/H8</code>?</strong> El <strong>Algoritmo 4</strong> fusiona estados con Union-Find sin geometría previa, recupera coordenadas mediante buscador NFA/DFA y explica el <strong>Anti-Sombrero (−1×)</strong> junto a estrellas y hélices.
+                </li>
+              </ul>
+              <p>
+                Abajo puedes ver competir a los cuatro motores reales en paralelo paso a paso, explorar 7 recetas prácticas según tu problema
+                o medir en vivo su rendimiento empírico sobre 16, 32 y 60 sombreros.
+                <button type="button" class="inline-action" data-cmd="ch15-race-32">Correr carrera paralela a 32 Hats</button>
+                <button type="button" class="inline-action" data-cmd="ch15-bench">Medir Benchmark Real (16 / 32 / 60)</button>
+              </p>
+            </div>
+          </div>
+
+          <aside class="concept-panel" aria-label="Ilustraciones conceptuales del Capítulo 15">
+            <div class="concept-card">
+              <p class="concept-card-title">15A · Curvas características (Hats vs Pasos)</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Comparativa visual de crecimiento de sombreros frente a pasos">
+                <rect x="24" y="16" width="276" height="102" fill="rgba(11,13,18,0.85)" stroke="#334155" stroke-width="1"/>
+                <polyline points="28,114 96,114 140,86 220,44 292,22" fill="none" stroke="#38bdf8" stroke-width="2"/>
+                <polyline points="28,114 95,88 165,60 235,34 292,22" fill="none" stroke="#34d399" stroke-width="2"/>
+                <polyline points="28,114 95,86 165,57 235,30 292,22" fill="none" stroke="#ec4899" stroke-width="1.8" stroke-dasharray="5 3"/>
+                <polyline points="28,114 70,114 70,84 112,84 112,92 162,92 162,64 218,64 218,28 292,28" fill="none" stroke="#a855f7" stroke-width="1.9"/>
+                <text x="64" y="132" fill="#38bdf8" font-size="9" font-family="ui-monospace, monospace">A1: poda inicial</text>
+                <text x="158" y="132" fill="#34d399" font-size="9" font-family="ui-monospace, monospace">A2/A3: ~1/paso</text>
+                <text x="246" y="132" fill="#a855f7" font-size="9" font-family="ui-monospace, monospace">A4: bloques +8/−1/+7</text>
+              </svg>
+              <p class="concept-caption">Alg. 1 podando nodos tarda antes de emitir hojas; Alg. 2 y 3 avanzan linealmente; Alg. 4 salta por contornos H8/Anti-Hat/H7.</p>
+            </div>
+
+            <div class="concept-card">
+              <p class="concept-card-title">15B · Árbol rápido de decisión</p>
+              <svg class="concept-svg" viewBox="0 0 320 144" role="img" aria-label="Árbol de decisión rápido para elegir algoritmo">
+                <rect x="18" y="14" width="124" height="28" rx="5" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="1.3"/>
+                <text x="80" y="32" text-anchor="middle" fill="#e0f2fe" font-size="9.5" font-family="ui-monospace, monospace">¿Caja fija? → Alg. 1</text>
+                <rect x="168" y="14" width="134" height="28" rx="5" fill="rgba(52,211,153,0.16)" stroke="#34d399" stroke-width="1.3"/>
+                <text x="235" y="32" text-anchor="middle" fill="#a7f3d0" font-size="9.5" font-family="ui-monospace, monospace">¿Pan infinito? → Alg. 2</text>
+                <rect x="18" y="56" width="136" height="28" rx="5" fill="rgba(245,158,11,0.16)" stroke="#f59e0b" stroke-width="1.3"/>
+                <text x="86" y="74" text-anchor="middle" fill="#fde68a" font-size="9.5" font-family="ui-monospace, monospace">¿4 Colores? → Alg. 3A</text>
+                <rect x="168" y="56" width="134" height="28" rx="5" fill="rgba(236,72,153,0.16)" stroke="#ec4899" stroke-width="1.3"/>
+                <text x="235" y="74" text-anchor="middle" fill="#fbcfe8" font-size="9.5" font-family="ui-monospace, monospace">¿Muros O(1)? → Alg. 3B</text>
+                <rect x="18" y="98" width="284" height="30" rx="5" fill="rgba(168,85,247,0.16)" stroke="#a855f7" stroke-width="1.3"/>
+                <text x="160" y="117" text-anchor="middle" fill="#e9d5ff" font-size="9.5" font-family="ui-monospace, monospace">¿Parche mudo (NFA) o H7/H8 (−1×)? → Alg. 4</text>
+              </svg>
+              <p class="concept-caption">Usa el selector de casos abajo para probar cada recomendación directamente sobre la arena sincronizada.</p>
+            </div>
+          </aside>
+        </div>
+
+        <div class="editorial-table-wrap">
+          <table class="editorial-table" aria-label="Tabla comparativa maestra de algoritmos para The Hat">
+            <thead>
+              <tr>
+                <th>Algoritmo</th>
+                <th>Sistema ideal</th>
+                <th>Unidad de paso y escalado</th>
+                <th>Precomputación y memoria</th>
+                <th>Límite principal</th>
+                <th>Para qué usarlo</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Alg. 1 · Poda Recursiva Top-Down</strong></td>
+                <td>HTPF disjunto (<code>10/1/5/6</code>) sobre <code>Z[ω]</code></td>
+                <td>1 nodo DFS (<code>O(N + h·√N)</code>; en el ensayo con sem. <code>#42</code>: 35 / 79 / 175 pasos para 16 / 32 / 60 Hats)</td>
+                <td>Casi nula (&lt; 1 ms); pila <code>O(h)</code></td>
+                <td>Raíz de nivel <code>h</code> fija: no soporta pan infinito sin regenerar.</td>
+                <td>Pósters SVG, texturas fijas, niveles reproducibles con semilla.</td>
+              </tr>
+              <tr>
+                <td><strong>Alg. 2 · Caminante Infinito Bottom-Up</strong></td>
+                <td>HTPF solapado (<code>13/7/11/11</code>) + <code>metamap</code></td>
+                <td>1 cruce de arista (<code>O(1)</code> amortizado; 15 / 31 / 59 pasos para 16 / 32 / 60 Hats)</td>
+                <td>Tablas locales (~10 ms); memoria <code>O(V + log R)</code></td>
+                <td>Coordenadas no únicas en bordes solapados (alias).</td>
+                <td>Mundos/juegos infinitos con cámara libre y puzles interactivos.</td>
+              </tr>
+              <tr>
+                <td><strong>Alg. 3A · 4-Colores + Cociente</strong></td>
+                <td>Grafo exacto sobre cualquier parche Hat</td>
+                <td>Fijar <code>H[3]</code> azul + fusión <code>H[2]</code> + DSATUR (<code>O(N log N)</code>)</td>
+                <td>Mapa de vértices compartidos en <code>Z[ω]</code></td>
+                <td>No crea geometría por sí mismo; requiere vecindario ya construido.</td>
+                <td>Mapas y rompecabezas de grafos sin sombreros vecinos iguales.</td>
+              </tr>
+              <tr>
+                <td><strong>Alg. 3B · Transductores FST</strong></td>
+                <td><code>10-Hex</code> (Ping-Klee) o <code>HHTPFFF</code> (Tatham)</td>
+                <td>1 dígito en el FST (<code>O(L)</code> por cruce con <code>L = O(log R)</code>)</td>
+                <td>Alta: NFA → DFA completo (~100 ms); streaming en estado <code>O(1)</code></td>
+                <td>Diverge si hay ambigüedad (falla en HTPF disjunto y <code>H7/H8</code>).</td>
+                <td>Cruzar muros infinitos en streaming, simetrías <code>3×/2×</code> y muros aperiódicos.</td>
+              </tr>
+              <tr>
+                <td><strong>Alg. 4 · Union-Find, Buscador NFA y H7/H8</strong></td>
+                <td>Corpus simbólico DFA + aristas <code>H7/H8</code> en <code>ℂ²</code></td>
+                <td>1 fusión Union-Find o 1 arista verde(3)/amarilla(5) (<code>+8, −1, +7</code> por ciclo)</td>
+                <td>Media en corpus; espuelas temporales en <code>H7/H8</code></td>
+                <td><code>H7/H8</code> tiene ambigüedad máxima y no admite FST determinista.</td>
+                <td>Deducir coordenadas desde parche sin etiquetas y estudiar Anti-Hat / estrellas.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="lab-container" id="lab-ch15"></div>
+
+        <div class="callout" style="margin-top:24px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;">
+          <div>
+            <span class="callout-title">Siguiente paso práctico · Estudio de Mapa de Juego</span>
+            Aplica estos algoritmos en vivo empezando en <code>T₀ ⊂ H₁ ⊂ T₂ ⊂ H₃ ⊂ T₄</code> sobre grilla hexagonal axial <code>(q,r)</code>, reglas combinadas de biomas (montaña, pradera, bosque, vértices y rectas) y conmutador de Gusanos de Conway.
+          </div>
+          <a href="./mapa_juego.html" class="btn btn-primary" style="text-decoration:none;white-space:nowrap;">Abrir Estudio de Mapa de Juego →</a>
+        </div>
       </section>
     </main>
   </div>

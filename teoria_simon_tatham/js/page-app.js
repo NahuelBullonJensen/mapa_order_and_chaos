@@ -1,5 +1,5 @@
 /**
- * @fileoverview Conector editorial que monta los 5 capítulos interactivos y enlaza acciones del texto.
+ * @fileoverview Conector editorial que monta los 15 capítulos interactivos y enlaza acciones del texto.
  */
 (function (globalScope) {
   'use strict';
@@ -10,7 +10,7 @@
       throw new Error('Falta inicializar el espacio de nombres window.TathamHat');
     }
 
-    // 1. Montar los 14 laboratorios desde sus módulos independientes
+    // 1. Montar los 15 laboratorios desde sus módulos independientes
     const labs = {
       ch1: null,
       ch2: null,
@@ -25,7 +25,8 @@
       ch11: null,
       ch12: null,
       ch13: null,
-      ch14: null
+      ch14: null,
+      ch15: null
     };
 
     const el1 = document.getElementById('lab-ch1');
@@ -42,6 +43,7 @@
     const el12 = document.getElementById('lab-ch12');
     const el13 = document.getElementById('lab-ch13');
     const el14 = document.getElementById('lab-ch14');
+    const el15 = document.getElementById('lab-ch15');
 
     if (el1 && ns.algo1View) labs.ch1 = ns.algo1View.mountProblemComparator(el1);
     if (el2 && ns.anatomyView) labs.ch2 = ns.anatomyView.mountAnatomyExplorer(el2);
@@ -57,6 +59,7 @@
     if (el12 && ns.algo4View) labs.ch12 = ns.algo4View.mountH7H8Lab(el12);
     if (el13 && ns.algo4View) labs.ch13 = ns.algo4View.mountSingularTilingsLab(el13);
     if (el14 && ns.algo4View) labs.ch14 = ns.algo4View.mountStarsPropellersLab(el14);
+    if (el15 && ns.comparadorView) labs.ch15 = ns.comparadorView.mountParallelComparatorLab(el15);
 
     ns.mountedLabs = labs;
 
@@ -180,6 +183,19 @@
       } else if (cmd === 'ch14-hhtpfff' && el14 && labs.ch14) {
         labs.ch14.selectSystem('hhtpfff');
         el14.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (cmd === 'ch15-race-32' && el15 && labs.ch15) {
+        labs.ch15.reset({ targetHats: 32 });
+        labs.ch15.runToTarget();
+        el15.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (cmd === 'ch15-use-infinite' && el15 && labs.ch15) {
+        labs.ch15.selectUseCase('infinite_world');
+        el15.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (cmd === 'ch15-use-walls' && el15 && labs.ch15) {
+        labs.ch15.selectUseCase('wall_streaming');
+        el15.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (cmd === 'ch15-bench' && el15 && labs.ch15) {
+        labs.ch15.runBenchmark();
+        el15.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
     });
   }

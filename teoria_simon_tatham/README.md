@@ -38,6 +38,8 @@ La aplicación no utiliza pasos de compilación, empaquetadores ni peticiones `f
 | **12** | **Sustitución directa `H7/H8` y el Anti-Sombrero** | Expansión animada arista a arista verde/amarilla (`H8 = +8×`, `Anti-Hat = −1×`, `H7 = 7 Hats`, hélice, estrella) con cancelación de espuelas |
 | **13** | **Pentagrids de De Bruijn y singulares exactos en *The Hat*** | Deslizador singular `ε ∈ [-0.08, +0.08]` en pentagrid P3 + gusanos exactos `T→H→T`, `P→P` y `H` en `Z[ω]` |
 | **14** | **Estrellas, hélices periódicas y comparativa (`HHTPFFF`)** | Familia periódica Houston–Mostert (`Nv.0` y `Nv.1`), teselados límite `6×`/`3×` y selector de los 5 sistemas Hat incluyendo `HHTPFFF` |
+| **15** | **Resumen comparativo, guía de usos y arena en paralelo** | Tabla maestra de complejidad/límites, asistente "¿Qué algoritmo necesito?", arena paralela 2×2 paso a paso, curva SVG `Hats vs Pasos` y benchmark real (`16/32/60`) |
+| **Estudio** | [**Estudio de Mapa de Juego** (`mapa_juego.html`)](mapa_juego.html) | Origen `T₀⊂H₁⊂T₂⊂H₃⊂T₄`, expansión rápida `+250/+1.000/+5.000` + GPU `WebGL2`, pestaña `Grillas L0–L4` (`20` reglas), capas exclusivas `1..99`, selector de tesela en `L0`, persistencia `localStorage` y gusanos (`A/B/C`) |
 
 ---
 
@@ -46,6 +48,7 @@ La aplicación no utiliza pasos de compilación, empaquetadores ni peticiones `f
 ```text
 teoria_simon_tatham/
 ├── index.html                                    # Artículo interactivo completo en español
+├── mapa_juego.html                               # Estudio interactivo de diseño de mapa de juego (file:///)
 ├── css/
 │   └── styles.css                                # Estética editorial oscura tipo Explorable Explanation
 ├── js/
@@ -75,13 +78,25 @@ teoria_simon_tatham/
 │   ├── DOC_STE100_EN.md / DOC_STE100_ES.md       # Especificación ASD-STE100 (EN y ES)
 │   ├── followup-engine.js                        # Equivalencias Union-Find, H7/H8, pentagrids y estrellas/hélices
 │   └── followup-view.js                          # Vistas interactivas de Capítulos 11 al 14
+├── resumen_comparativo/                          # Síntesis integradora (Capítulo 15)
+│   ├── DOC_STE100_EN.md / DOC_STE100_ES.md       # Especificación ASD-STE100 (EN y ES)
+│   ├── comparador-engine.js                      # Perfiles, casos de uso, arena paralela y benchmark real
+│   └── comparador-view.js                        # Asistente de usos + 4 lienzos en paralelo + curva SVG
+├── mapa_juego/                                   # Estudio de diseño de mapa de juego (v2)
+│   ├── DOC_STE100_EN.md / DOC_STE100_ES.md       # Especificación ASD-STE100 (EN y ES)
+│   ├── map-studio-engine.js                      # Frontera rápida, H₅ podado (54.289), Grillas L0-L4 y persistencia
+│   ├── map-webgl-renderer.js                     # Renderizador GPU WebGL2 instanciado + segmentos escalados
+│   ├── map-studio-view.js                        # 4 pestañas (Biomas, Grillas L0-L4, Gusanos, Inspector) + localStorage
+│   └── map-studio.css                            # Diseño a pantalla completa + doble lienzo apilado
 └── tests/                                        # Suite automatizada en Node.js (cero dependencias)
-    ├── test-ste100.js                            # Validador de reglas ASD-STE100 en los 10 documentos
+    ├── test-ste100.js                            # Validador de reglas ASD-STE100 en los 14 documentos
     ├── test-common.js                            # Axiomas Z[ω], 24 transiciones cometa y conteos HTPF
     ├── test-algo1.js                             # Deriva flotante y completitud exacta de poda
     ├── test-algo2.js                             # Consistencia de kitemap/metamap en 600+ teselas y 12 semillas
     ├── test-algo3.js                             # 4-colores, P2 FST, espuelas, diff H 120°, simetrías y montaje DOM
     ├── test-algo4.js                             # Equivalencias, áreas H7/H8, pentagrids, singulares y montaje DOM
+    ├── test-comparador.js                        # Arena paralela, recetas de uso, benchmark y montaje 4 viewports
+    ├── test-map-studio.js                        # Prefijo T0..T4, axial (q,r), reglas, gusanos A/B/C y montaje DOM
     └── run-all.js                                # Ejecutor integral
 ```
 
@@ -96,9 +111,11 @@ node teoria_simon_tatham/tests/run-all.js
 ```
 
 Verifica automáticamente:
-1. Cumplimiento de formato **ASD-STE100** (glosario y límites de longitud por oración) en los 10 documentos `DOC_STE100_*.md`.
+1. Cumplimiento de formato **ASD-STE100** (glosario y límites de longitud por oración) en los 14 documentos `DOC_STE100_*.md`.
 2. Axiomas algebraicos de `D6 × Z²`, las 24 transiciones entre cometas y los conteos exactos `HTPF` (disjunto `25, 4, 14, 16 → H₂=169` y solapado `13, 7, 11, 11`).
 3. Completitud exacta de la poda del **Algoritmo 1** (`0` falsos negativos frente a la expansión completa sin poda).
 4. Invariante topológico sin colisiones del **Algoritmo 2** mediante *flood-fill* BFS de 600 teselas y caminatas aleatorias sobre 12 semillas en los 4 tipos iniciales (`H, T, P, F`).
 5. Coloración en 4 colores sin conflictos, muros `F₀..F₃`, FST Penrose P2 de 29 estados completo, espuelas *slide-sideways*, diff exacto `120°` de `H`, simetrías `0`-solape y montaje DOM de los Capítulos 6 al 10.
 6. Fusión simbólica Union-Find (`4` clases), mapeos exactos `H7/H8` (`+8×`, `-1×`, `7 Hats`, `9 Hats + Hélice`, `+1×`), pentagrids singulares `ε = 0`, gusanos `T/P` en `Z[ω]` y montaje DOM de los Capítulos 11 al 14.
+7. Perfiles y recetas de uso (`ALGORITHM_PROFILES`, `USE_CASE_RECIPES`), ejecución paralela sincronizada en `createParallelArena`, benchmark real y montaje DOM de los 4 viewports del Capítulo 15 en `tests/test-comparador.js`.
+8. Prefijo `T₀⊂H₁⊂T₂⊂H₃⊂T₄`, selector de hexágono origen `(0,0)`, navegación axial `(q,r)`, reglas de biomas (`hex_adj_1`, `hex_adj_2`, vértices, rectas), conmutador sin colisiones de gusanos `A/B/C` y montaje DOM de `mapa_juego.html` en `tests/test-map-studio.js`.

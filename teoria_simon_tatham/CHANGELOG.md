@@ -59,3 +59,35 @@ Este documento registra el desarrollo por fases de la aplicación interactiva ba
 - Cap. 12: Reglas exactas de aristas verde/amarilla `H7/H8` para *The Hat* (`H8 = +8×`, `Anti-Hat = −1×`, `H7 = 7 Hats`, hélice, estrella) con animador paso a paso y cancelación de espuelas.
 - Cap. 13: Pentagrids singulares de De Bruijn (perturbación `ε ∈ [-0.08, +0.08]`) y teselados singulares exactos de *The Hat* (`T→H→T`, `P→P`, `H`).
 - Cap. 14: Teselado periódico Estrellas + Hélices (`Nv.0` y `Nv.1`), teselados límite `6×`/`3×` y comparativa de los 5 sistemas incluyendo `HHTPFFF`.
+
+---
+
+### Fase 5 · Capítulo 15: Resumen comparativo, guía práctica de usos y Arena en Paralelo
+- Nuevo módulo `resumen_comparativo/` con `DOC_STE100_EN.md`, `DOC_STE100_ES.md` (`12` docs validados), `comparador-engine.js` y `comparador-view.js`.
+- Tabla comparativa maestra de complejidad, pasos, memoria, límites y aplicaciones específicas por algoritmo, más asistente interactivo de 7 casos de uso reales (`USE_CASE_RECIPES`).
+- Arena paralela 2×2 con 4 viewports sincronizados paso a paso (`algo1`, `algo2`, `algo3`, `algo4`), curva SVG en vivo `Teselas vs Pasos` y medidor benchmark real (`16 / 32 / 60` Hats).
+- Suite 7 (`tests/test-comparador.js`) validando motor comparativo, benchmark y montaje DOM de los 4 lienzos en paralelo.
+
+---
+
+### Fase 6 · Estudio de Mapa de Juego (`mapa_juego.html` + `mapa_juego/`)
+- Extensión opcional `opts.initialChain` en `algoritmo_2_coordenadas_combinatorias/algo2-engine.js` permitiendo arrancar exactamente en `T₀ ⊂ H₁ ⊂ T₂ ⊂ H₃ ⊂ T₄` sin romper compatibilidad.
+- Nuevo módulo `mapa_juego/` con especificaciones ASD-STE100 (`14` docs validados), `map-studio-engine.js`, `map-studio-view.js` y `map-studio.css`, más la página autocontenida `mapa_juego.html`.
+- Selector de hexágono origen `(0, 0)` sobre las 3 alternativas reales de `T₀`, viaje y regeneración por coordenadas axiales `(q, r)`, evaluador declarativo de reglas geométricas (metateselas `L0..L4`, quiralidad, cometas propias y externas `hex_adj_1`/`hex_adj_2`, vértices, rectas, grosores y letras) con exportar/importar JSON.
+- Escáner y conmutador de Gusanos de Conway (`Global 3× T→H→T`, `Locales 2× P→P` y `Locales 3× H`) alternando variantes `A/B/C` con cero colisiones de cometas.
+- Suite 8 (`tests/test-map-studio.js`) verificando jerarquía `T₀..T₄`, coordenadas axiales, reglas, gusanos `A/B/C` y montaje DOM.
+
+---
+
+### Fase 7 · Estudio de Mapa v2: Persistencia `localStorage`, Pestaña `Grillas L0–L4` y GPU `WebGL2`
+- **Rendimiento masivo (`map-studio-engine.js` + `map-webgl-renderer.js`)**: cola de frontera activa `frontierHatIds` + indexado perezoso con poda espacial sobre `H₅` (`54,289` Hats), logrando expandir `2,500+` Hats en `~125 ms`, unido a un renderizador GPU **WebGL2** de 3 pasadas (`drawArraysInstanced` sobre 11 triángulos de Hat y segmentos con grosor arbitrario en píxeles) y *frustum culling* en overlay 2D.
+- **Pestaña dedicada `Grillas L0–L4` (`20` reglas pre-escritas)**: separada de `Biomas y Reglas`, con checkbox maestro por nivel (`checked` / `indeterminate`), slider de grosor por nivel y personalización individual por tipo (`H, T, P, F`).
+- **Persistencia automática en `localStorage`** (`tatham_hat_map_studio_v2`) + JSON v2 retrocompatible con v1, botones rápidos `+250 / +1.000 / +5.000` Hats, selector de meta (`200..10.000`) y modo *Auto-pan*.
+
+---
+
+### Fase 8 · Estudio de Mapa v3: Capas exclusivas (`1..99`), selector de tesela en `L0`, Pradera/Bosque `k0/k1` y Ciudades/Reinos
+- **Capas con resolución de conflictos y conteo neto (`evaluateRules`):** evaluación descendente `(layer DESC, ruleOrder DESC)` reclamando sombreros, cometas, vértices, rectas y contornos; lo pisado por una capa mayor deja de contarse en `matchCounts` y se registra en `coveredCounts` (`−Z` en UI).
+- **Selector `hatSlot` (`#0..#3`):** permite restringir qué tesela específica dentro de `H₀` (`0..3`), `P₀/F₀` (`0..1`) o `T₀` (`0`) dispara cada regla.
+- **Nuevas reglas y actualización de Pradera/Bosque:** Pradera (`P`) y Bosque (`B`) pasan a las cometas propias `k0` y `k1` de la antitesela `H₀⊂H₁`; se suman **Ciudad Bárbara (`CB`, `T₀⊂H₁`)**, **Ciudad Imperial (`CI`, `H₀⊂T₁`)** y **Reino Bárbaro (`RB`, `H₁⊂T₂`)**, junto a persistencia `tatham_hat_map_studio_v3` y renderizado por capas `areaDraws`.
+- **Reglas multi-destino (`targets`) y visibilidad de etiquetas en zoom out:** cualquier regla puede aplicarse simultáneamente a varios elementos destino (`hat`, `hex_center`, `kite`, etc.) mediante casillas sin autobloqueo de reclamaciones ni duplicación de texto cuando coexisten `hat` y `hex_center`, exponiendo desglose por objetivo (`targetMatchCounts`); además se reducen los umbrales de escala para etiquetas (`Hat >= 3.2` con escala progresiva y `alwaysShowLabel`) manteniendo legibles `CB`/`CI`/`RB` al alejar la cámara.

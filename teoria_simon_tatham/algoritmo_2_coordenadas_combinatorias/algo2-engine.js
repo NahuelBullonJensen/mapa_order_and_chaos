@@ -197,7 +197,8 @@
   function createInfiniteWalker(opts) {
     const o = Object.assign({
       seed: 777,
-      initialKind: 'H'
+      initialKind: 'H',
+      initialChain: null
     }, opts || {});
 
     const tables = tablesMod.getTables();
@@ -207,7 +208,15 @@
     const parentChoices = tables.parentChoices;
     const rng = prngMod.create(o.seed);
 
-    const sharedRoot = [{ kind: o.initialKind, parentSlot: null }];
+    const hasChain = Array.isArray(o.initialChain) && o.initialChain.length >= 1;
+    const sharedRoot = hasChain
+      ? o.initialChain.map(function (item, idx, arr) {
+          return {
+            kind: item.kind,
+            parentSlot: idx === arr.length - 1 ? null : item.parentSlot
+          };
+        })
+      : [{ kind: o.initialKind, parentSlot: null }];
     const hatsByXfKey = new Map();
     const occupiedWorldKites = new Map();
     let totalStepsTaken = 0;
@@ -373,8 +382,8 @@
     const rootStartCoord = {
       kiteIdx: 0,
       hatIdx: 0,
-      slots: [],
-      kinds: [o.initialKind]
+      slots: sharedRoot.slice(0, -1).map(function (r) { return r.parentSlot; }),
+      kinds: sharedRoot.map(function (r) { return r.kind; })
     };
     const initReg = registerHat(rootStartCoord, grid.IDENT_XF, 0);
     const hatsOrder = [initReg.hat];
