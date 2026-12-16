@@ -26,9 +26,20 @@ Ver detalles en [`teoria_simon_tatham/README.md`](teoria_simon_tatham/README.md)
 
 ---
 
+### 3. [`mapa_del_juego/`](mapa_del_juego/)
+Runtime de streaming infinito para el mapa del juego **Order & Chaos**:
+- Algoritmo 2 infinito con cadena fija $T_0 \subset H_1 \subset T_2 \subset \dots \subset T_{12}$ y únicamente **Gusano Global 3× (`T → H → T`, Variante A `0°`)**.
+- Zoom Out acotado al cuadrado inscrito de $T_4$ y Zoom In profundo hasta escala **`1/16` de Kite** (`12,000 px/u` con origen flotante WebGL2).
+- Navegación por coordenadas axiales `(q, r)`, tabla persistente de checkpoints y carga directa de reglas JSON v3 exportadas desde `teoria_simon_tatham/mapa_juego.html`.
+
+Ver detalles en [`mapa_del_juego/README.md`](mapa_del_juego/README.md).
+
+---
+
 ## Estructura de ramas
 
 - `main`: rama base estable del repositorio.
 - `dev`: rama de integración general.
 - `visualizador-the-hat`: rama de desarrollo continuo del visualizador en [`visualizador_the_hat/`](visualizador_the_hat/).
 - `teoria-simon-tatham`: rama de desarrollo de la guía interactiva en [`teoria_simon_tatham/`](teoria_simon_tatham/).
+- `mapa-del-juego`: rama de desarrollo del mapa runtime por streaming en [`mapa_del_juego/`](mapa_del_juego/).

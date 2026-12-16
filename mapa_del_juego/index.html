@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mapa del Juego — Streaming Infinito The Hat + Gusano 3× (Variante A)</title>
+  <link rel="stylesheet" href="./css/game-map.css" />
+</head>
+<body>
+  <div id="game-map-root"></div>
+
+  <script src="./rules/default-map-rules.js"></script>
+  <script src="./src/core/hex-kite-grid.js"></script>
+  <script src="./src/core/htpf-infinite.js"></script>
+  <script src="./src/core/rules-evaluator.js"></script>
+  <script src="./src/core/streaming-world-engine.js"></script>
+  <script src="./src/render/floating-webgl-renderer.js"></script>
+  <script src="./src/ui/checkpoints-store.js"></script>
+  <script src="./src/ui/game-map-app.js"></script>
+  <script>
+    (function () {
+      var root = document.getElementById('game-map-root');
+      window.OACGameMap.app.mountGameMapApp(root, {
+        initialRulesPayload: window.OAC_DEFAULT_RULES
+      });
+    })();
+  </script>
+</body>
+</html>
