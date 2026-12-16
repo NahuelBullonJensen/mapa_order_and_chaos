@@ -284,6 +284,17 @@ function run() {
   app.selectTab('coords');
   app.destroy();
 
+  // 8. Validar contrato Godot JSON (zoom 98, pradera por defecto, 4 murallas activas y slot reservado)
+  const fs = require('fs');
+  const path = require('path');
+  const zoomSpec = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'godot_contract', 'zoom_views_spec.json'), 'utf8'));
+  const domCat = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'godot_contract', 'domain_catalog.json'), 'utf8'));
+  assert.strictEqual(zoomSpec.landscape_threshold, 98);
+  assert.strictEqual(domCat.default_biome, 'meadow_default');
+  assert.strictEqual(domCat.biomes.sea_worm.is_water, true);
+  assert.strictEqual(domCat.walls.imperial_capital.rule_id, 'r_t0_chain');
+  assert.strictEqual(domCat.walls.imperial_fortress.enabled, false);
+
   return {
     t4SquareSide: sq.side,
     minScale1200: Number(lim1200.minScale.toFixed(2)),

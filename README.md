@@ -36,6 +36,16 @@ Ver detalles en [`mapa_del_juego/README.md`](mapa_del_juego/README.md).
 
 ---
 
+### 4. [`godot_mapa/`](godot_mapa/)
+Motor del mapa en **Godot 4.8** con arquitectura modular por capas (`src/core/`, `src/domain/`, `src/views/`, `src/styles/`):
+- Port exacto en `Float64` de **Algoritmo 2 (`T₀⊂…⊂T₁₂`)**, **Gusano Global 3× Variante A = Mar/Agua** y evaluador JSON v3 (`default-map-rules.json`).
+- **Transición por zoom en `98 px/u`:** Vista Táctica (`tactical_clean` en `< 98`) hacia Vista Paisaje Procedural (`landscape_2d_simple` en `>= 98` con praderas por defecto, bosques `MultiMesh`, montañas, ríos deterministas y 4 niveles de murallas incluida la **Capital Imperial** en `(0, 0)`).
+- Adaptadores de estilo intercambiables y espacios listos para futuros packs `2D realista` y `3D` (`zoom >= 450`).
+
+Ver detalles en [`godot_mapa/README.md`](godot_mapa/README.md).
+
+---
+
 ## Estructura de ramas
 
 - `main`: rama base estable del repositorio.

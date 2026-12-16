@@ -139,7 +139,7 @@
     },
     {
       "id": "r_t0_chain",
-      "name": "1. Semilla T₀⊂H₁⊂T₂⊂H₃⊂T₄",
+      "name": "1. Capital Imperial (T₀ en 0,0 · T₀⊂H₁⊂T₂⊂H₃⊂T₄)",
       "enabled": true,
       "layer": 40,
       "target": "hat",
@@ -241,7 +241,7 @@
     },
     {
       "id": "r_worm_ridge",
-      "name": "5. Cordillera / Mar: corredor del Gusano activo",
+      "name": "5. Mar / Agua: corredor del Gusano Global 3× (Variante A)",
       "enabled": true,
       "layer": 15,
       "target": "hat",

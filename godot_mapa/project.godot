@@ -1,0 +1,23 @@
+; Engine configuration file.
+; Generated for Mapa del Juego — Order & Chaos (Godot 4.8).
+
+config_version=5
+
+[application]
+
+config/name="Mapa del Juego - Order & Chaos"
+config/description="Streaming infinito The Hat (T0..T12), Gusano Global 3x A, zoom T4..1/16 Kite y estilos intercambiables."
+run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.8", "GL Compatibility")
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="disabled"
+
+[rendering]
+
+environment/defaults/default_clear_color=Color(0.043, 0.051, 0.071, 1)
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

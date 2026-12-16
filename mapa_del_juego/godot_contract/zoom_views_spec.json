@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "landscape_threshold": 98.0,
+  "transition_band": [90.0, 106.0],
+  "t4_inscribed_square": {
+    "side": 130.578266,
+    "cx": 4.0,
+    "cy": -11.0,
+    "max_visible_fraction": 0.96
+  },
+  "max_zoom_scale": 12000.0,
+  "styles": [
+    {
+      "id": "tactical_clean",
+      "name": "Mapa Táctico Limpio (2D Esquemático)",
+      "kind": "2d_vector",
+      "supported_views": ["V0_macro", "V1_tactical"],
+      "description": "Colores de reglas JSON v3, bordes simples, etiquetas CB/CI/RB/M/P/B/G/T0 y Gusano A."
+    },
+    {
+      "id": "landscape_2d_simple",
+      "name": "Paisaje 2D Simple Procedural",
+      "kind": "2d_procedural",
+      "supported_views": ["V2_landscape", "V3_village", "V4_micro"],
+      "description": "Shaders procedurales en coordenadas del mundo (praderas, bosques, montañas, mar del gusano, ríos y 4 tipos de murallas)."
+    },
+    {
+      "id": "landscape_2d_realistic",
+      "name": "Paisaje 2D Realista (Futuro Pack)",
+      "kind": "2d_textured_stub",
+      "supported_views": ["V2_landscape", "V3_village", "V4_micro"],
+      "stub": true,
+      "description": "Espacio reservado para texturas PBR/2D, mapas normales e iluminación direccional reutilizando el mismo dominio."
+    },
+    {
+      "id": "village_3d",
+      "name": "Vista 3D Cercana (Futuro Pack SubViewport)",
+      "kind": "3d_subviewport_stub",
+      "supported_views": ["V3_village", "V4_micro"],
+      "stub": true,
+      "description": "Espacio reservado para malla 3D ortográfica/perspectiva en zoom de aldea y micro-combate."
+    }
+  ],
+  "views": [
+    {
+      "id": "V0_macro",
+      "name": "Macro / Reinos (T₄)",
+      "min_zoom": "t4_min",
+      "max_zoom": 28.0,
+      "default_style": "tactical_clean",
+      "available_styles": ["tactical_clean"],
+      "active_layers": ["hats_base", "rules_macro", "worm_corridor"],
+      "notes": "Futura vista estratégica de reinos; actualmente hereda la vista táctica esquemática."
+    },
+    {
+      "id": "V1_tactical",
+      "name": "Mapa Táctico",
+      "min_zoom": 28.0,
+      "max_zoom": 98.0,
+      "transition_out": [90.0, 106.0],
+      "default_style": "tactical_clean",
+      "available_styles": ["tactical_clean"],
+      "active_layers": ["hats_base", "rules_all", "labels", "hex_coords", "worm_corridor"],
+      "notes": "Vista esquemática del editor y navegador por coordenadas por debajo de zoom = 98."
+    },
+    {
+      "id": "V2_landscape",
+      "name": "Paisaje Regional",
+      "min_zoom": 98.0,
+      "max_zoom": 450.0,
+      "transition_in": [90.0, 106.0],
+      "default_style": "landscape_2d_simple",
+      "available_styles": ["landscape_2d_simple", "landscape_2d_realistic"],
+      "active_layers": ["biomes_base", "sea_worm", "rivers", "forests", "mountains", "walls"],
+      "notes": "Se activa al cruzar zoom >= 98 con crossfade suave entre 90 y 106 px/u."
+    },
+    {
+      "id": "V3_village",
+      "name": "Escala Aldea (1/16 Kite)",
+      "min_zoom": 450.0,
+      "max_zoom": 3500.0,
+      "default_style": "landscape_2d_simple",
+      "available_styles": ["landscape_2d_simple", "landscape_2d_realistic", "village_3d"],
+      "active_layers": ["biomes_base", "sea_worm", "rivers", "forests", "mountains", "walls", "subkite_grid_16th", "buildings_slot", "units_slot"],
+      "notes": "Revela micro-grilla 1/16 de cometa preparada para edificios, ciudadanos y soldados."
+    },
+    {
+      "id": "V4_micro",
+      "name": "Micro / Combate y Eventos",
+      "min_zoom": 3500.0,
+      "max_zoom": 12000.0,
+      "default_style": "landscape_2d_simple",
+      "available_styles": ["landscape_2d_simple", "landscape_2d_realistic", "village_3d"],
+      "active_layers": ["biomes_base", "sea_worm", "rivers", "forests", "mountains", "walls", "subkite_grid_16th", "buildings_slot", "units_slot", "events_slot", "pve_slot"],
+      "notes": "Zoom máximo de detalle fino dentro de 1/16 de cometa con origen flotante Float64."
+    }
+  ]
+}

@@ -1,0 +1,222 @@
+{
+  "version": 1,
+  "default_biome": "meadow_default",
+  "biomes": {
+    "meadow_default": {
+      "id": "meadow_default",
+      "name": "Pradera (por defecto)",
+      "rule_ids": [],
+      "walk_cost": 1.0,
+      "buildable": true,
+      "is_water": false,
+      "resources": ["food", "pasture"],
+      "base_color": "#58a846"
+    },
+    "meadow": {
+      "id": "meadow",
+      "name": "Pradera fértil (k0 H₀⊂H₁)",
+      "rule_ids": ["r_meadow_adj1"],
+      "walk_cost": 0.9,
+      "buildable": true,
+      "is_water": false,
+      "resources": ["food", "herbs"],
+      "base_color": "#4ade80"
+    },
+    "forest": {
+      "id": "forest",
+      "name": "Bosque denso (k1 H₀⊂H₁)",
+      "rule_ids": ["r_forest_adj2"],
+      "walk_cost": 1.6,
+      "buildable": false,
+      "is_water": false,
+      "resources": ["wood", "hunting"],
+      "base_color": "#1e6b34"
+    },
+    "mountain": {
+      "id": "mountain",
+      "name": "Montaña (centro Hex H₀⊂H₁)",
+      "rule_ids": ["r_mountain_center"],
+      "walk_cost": 999.0,
+      "buildable": false,
+      "is_water": false,
+      "resources": ["stone", "ore"],
+      "base_color": "#78716c"
+    },
+    "sea_worm": {
+      "id": "sea_worm",
+      "name": "Mar / Agua (Gusano Global 3× Variante A)",
+      "rule_ids": ["r_worm_ridge"],
+      "walk_cost": 999.0,
+      "buildable": false,
+      "is_water": true,
+      "resources": ["fish", "naval_trade"],
+      "base_color": "#0284c7"
+    },
+    "river": {
+      "id": "river",
+      "name": "Río procedural",
+      "rule_ids": [],
+      "walk_cost": 2.4,
+      "buildable": false,
+      "is_water": true,
+      "resources": ["fresh_water", "fish"],
+      "base_color": "#38bdf8"
+    }
+  },
+  "walls": {
+    "imperial_capital": {
+      "id": "imperial_capital",
+      "name": "Capital Imperial (T₀ en 0,0)",
+      "rule_id": "r_t0_chain",
+      "priority_layer": 40,
+      "wall_kind": "stone_megawall",
+      "thickness_world": 0.24,
+      "tower_radius": 0.22,
+      "defense_bonus": 1.0,
+      "enabled": true,
+      "description": "Mega muralla de piedra doble con contrafuertes, bastiones poligonales y estandartes."
+    },
+    "barbarian_city": {
+      "id": "barbarian_city",
+      "name": "Ciudad Bárbara (T₀⊂H₁)",
+      "rule_id": "r_barbarian_city",
+      "priority_layer": 30,
+      "wall_kind": "wood_palisade",
+      "thickness_world": 0.11,
+      "tower_radius": 0.11,
+      "defense_bonus": 0.35,
+      "enabled": true,
+      "description": "Empalizada de troncos puntiagudos atados con postes esquineros."
+    },
+    "imperial_city": {
+      "id": "imperial_city",
+      "name": "Ciudad Imperial (H₀⊂T₁)",
+      "rule_id": "r_imperial_city",
+      "priority_layer": 25,
+      "wall_kind": "stone_wall_basic",
+      "thickness_world": 0.14,
+      "tower_radius": 0.13,
+      "defense_bonus": 0.55,
+      "enabled": true,
+      "description": "Muralla básica de mampostería de piedra gris con almenas y torreones simples."
+    },
+    "barbarian_kingdom": {
+      "id": "barbarian_kingdom",
+      "name": "Reino Bárbaro (H₁⊂T₂)",
+      "rule_id": "r_barbarian_kingdom",
+      "priority_layer": 10,
+      "wall_kind": "wood_wall_large",
+      "thickness_world": 0.18,
+      "tower_radius": 0.16,
+      "defense_bonus": 0.65,
+      "enabled": true,
+      "description": "Gran muralla de madera reforzada con doble empalizada, contrafuertes y atalayas."
+    },
+    "imperial_fortress": {
+      "id": "imperial_fortress",
+      "name": "Fortaleza Imperial (Reservada)",
+      "rule_id": "",
+      "priority_layer": 35,
+      "wall_kind": "stone_wall_barracks",
+      "thickness_world": 0.19,
+      "tower_radius": 0.17,
+      "defense_bonus": 0.80,
+      "enabled": false,
+      "description": "Slot reservado: muralla alta de piedra con barracones adosados en el borde interior."
+    }
+  },
+  "buildings": {
+    "town_hall": {
+      "id": "town_hall",
+      "name": "Casa Consistorial / Salón",
+      "category": "civic",
+      "footprint_16th": [2, 2],
+      "allowed_biomes": ["meadow_default", "meadow"]
+    },
+    "house": {
+      "id": "house",
+      "name": "Vivienda / Choza",
+      "category": "housing",
+      "footprint_16th": [1, 1],
+      "allowed_biomes": ["meadow_default", "meadow"]
+    },
+    "lumber_camp": {
+      "id": "lumber_camp",
+      "name": "Campamento Maderero",
+      "category": "resource",
+      "footprint_16th": [1, 2],
+      "allowed_biomes": ["meadow_default", "meadow", "forest"]
+    },
+    "quarry_mine": {
+      "id": "quarry_mine",
+      "name": "Cantera / Mina",
+      "category": "resource",
+      "footprint_16th": [2, 1],
+      "allowed_biomes": ["meadow_default", "meadow", "mountain"]
+    },
+    "barracks": {
+      "id": "barracks",
+      "name": "Barracón Militar",
+      "category": "military",
+      "footprint_16th": [2, 2],
+      "allowed_biomes": ["meadow_default", "meadow"]
+    }
+  },
+  "units": {
+    "villager": {
+      "id": "villager",
+      "name": "Aldeano / Recolector",
+      "category": "civilian",
+      "speed": 1.0,
+      "roles": ["gather", "build", "repair"]
+    },
+    "soldier_melee": {
+      "id": "soldier_melee",
+      "name": "Soldado de Infantería",
+      "category": "military",
+      "speed": 1.15,
+      "roles": ["patrol", "attack", "garrison"]
+    },
+    "scout_rider": {
+      "id": "scout_rider",
+      "name": "Explorador",
+      "category": "recon",
+      "speed": 1.75,
+      "roles": ["explore", "patrol"]
+    }
+  },
+  "events": {
+    "caravan_ambush": {
+      "id": "caravan_ambush",
+      "name": "Emboscada en Ruta",
+      "trigger_scope": "kite_edge",
+      "biome_tags": ["forest", "meadow_default"]
+    },
+    "worm_tide": {
+      "id": "worm_tide",
+      "name": "Marea / Corriente del Mar Gusano",
+      "trigger_scope": "hat",
+      "biome_tags": ["sea_worm"]
+    }
+  },
+  "pve_locations": {
+    "ancient_ruins": {
+      "id": "ancient_ruins",
+      "name": "Ruinas Antiguas",
+      "footprint_16th": [2, 2],
+      "allowed_biomes": ["meadow_default", "forest"]
+    },
+    "bandit_camp": {
+      "id": "bandit_camp",
+      "name": "Campamento de Bandidos",
+      "footprint_16th": [2, 2],
+      "allowed_biomes": ["forest", "meadow_default"]
+    },
+    "dragon_lair": {
+      "id": "dragon_lair",
+      "name": "Guarida en Cumbre",
+      "footprint_16th": [3, 3],
+      "allowed_biomes": ["mountain"]
+    }
+  }
+}
