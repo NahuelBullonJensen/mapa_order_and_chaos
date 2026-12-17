@@ -128,7 +128,12 @@ func _rebuild_terrain_and_trees() -> void:
 				lc = Color("#52c459").lerp(Color("#6ed45d"), moist * 0.6)
 			elif bid == "forest":
 				lc = Color("#24592d")
-				_append_deterministic_forest_trees(p0, p1, p2, p3, int(cell["seed"]), tree_transforms, tree_colors)
+				_append_deterministic_forest_trees(p0, p1, p2, p3, int(cell["seed"]), 20, tree_transforms, tree_colors)
+			elif bid == "dense_forest":
+				lc = Color("#163d1e")
+				_append_deterministic_forest_trees(p0, p1, p2, p3, int(cell["seed"]), 32, tree_transforms, tree_colors)
+			elif bid == "quarry":
+				lc = Color("#78716c").lerp(Color("#9ca3af"), moist * 0.55)
 			else:
 				lc = Color("#5b9c48").lerp(Color("#6ca64f"), moist * 0.85)
 			land_verts.append_array(PackedVector2Array([p0, p1, p2, p0, p2, p3]))
@@ -158,22 +163,28 @@ func _rebuild_terrain_and_trees() -> void:
 			mm.set_instance_color(out_i, tree_colors[orig_i])
 		_trees_mm_inst.multimesh = mm
 
-func _append_deterministic_forest_trees(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, base_seed: int, out_xforms: Array, out_cols: Array) -> void:
+func _append_deterministic_forest_trees(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, base_seed: int, density_per_parcela: int, out_xforms: Array, out_cols: Array) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = base_seed
-	var count: int = 5 + (base_seed % 4)
-	for _i in range(count):
-		# Muestreo con margen interno dentro del kite para respetar caminos y murallas
-		var u: float = rng.randf_range(0.16, 0.84)
-		var v: float = rng.randf_range(0.16, 0.84)
-		var iu: float = 1.0 - u
-		var iv: float = 1.0 - v
-		var pos: Vector2 = p0 * (iu * iv) + p1 * (u * iv) + p2 * (u * v) + p3 * (iu * v)
-		var sc: float = rng.randf_range(0.76, 1.24)
-		var xf := Transform2D(0.0, Vector2(sc, sc), 0.0, pos)
-		out_xforms.append(xf)
-		var tint := rng.randf_range(0.84, 1.14)
-		out_cols.append(Color(0.88 * tint, 1.0 * tint, 0.90 * tint, 1.0))
+	# 16 parcelas (grilla 4x4) por kite
+	for pu in range(4):
+		for pv in range(4):
+			var u0: float = float(pu) * 0.25 + (0.04 if pu == 0 else 0.008)
+			var u1: float = float(pu + 1) * 0.25 - (0.04 if pu == 3 else 0.008)
+			var v0: float = float(pv) * 0.25 + (0.04 if pv == 0 else 0.008)
+			var v1: float = float(pv + 1) * 0.25 - (0.04 if pv == 3 else 0.008)
+			var trees_in_parcela: int = maxi(1, density_per_parcela - 2 + ((base_seed + pu * 7 + pv * 13) % 5))
+			for _i in range(trees_in_parcela):
+				var u: float = rng.randf_range(u0, u1)
+				var v: float = rng.randf_range(v0, v1)
+				var iu: float = 1.0 - u
+				var iv: float = 1.0 - v
+				var pos: Vector2 = p0 * (iu * iv) + p1 * (u * iv) + p2 * (u * v) + p3 * (iu * v)
+				var sc: float = rng.randf_range(0.82, 1.18)
+				var xf := Transform2D(0.0, Vector2(sc, sc), 0.0, pos)
+				out_xforms.append(xf)
+				var tint := rng.randf_range(0.84, 1.14)
+				out_cols.append(Color(0.88 * tint, 1.0 * tint, 0.90 * tint, 1.0))
 
 func _make_2d_array_mesh(verts: PackedVector2Array, cols: PackedColorArray) -> ArrayMesh:
 	var m := ArrayMesh.new()
@@ -189,10 +200,11 @@ func _make_2d_array_mesh(verts: PackedVector2Array, cols: PackedColorArray) -> A
 func _build_tree_proto_mesh() -> ArrayMesh:
 	var verts := PackedVector2Array()
 	var cols := PackedColorArray()
-	_push_circle(verts, cols, Vector2(0.04, 0.05), 0.145, 10, Color(0.05, 0.14, 0.06, 0.42))
-	_push_quad(verts, cols, Vector2(-0.02, 0.0), Vector2(0.02, 0.09), Color(0.38, 0.23, 0.11, 1.0))
-	_push_circle(verts, cols, Vector2(0.0, -0.01), 0.135, 10, Color(0.12, 0.45, 0.18, 1.0))
-	_push_circle(verts, cols, Vector2(-0.025, -0.045), 0.09, 9, Color(0.24, 0.64, 0.28, 1.0))
+	# Arbol compacto (~0.07 u diametro) para alojar ~20 arboles por parcela (1/16 kite)
+	_push_circle(verts, cols, Vector2(0.010, 0.013), 0.038, 8, Color(0.05, 0.14, 0.06, 0.40))
+	_push_quad(verts, cols, Vector2(-0.005, 0.0), Vector2(0.005, 0.024), Color(0.38, 0.23, 0.11, 1.0))
+	_push_circle(verts, cols, Vector2(0.0, -0.003), 0.035, 8, Color(0.12, 0.45, 0.18, 1.0))
+	_push_circle(verts, cols, Vector2(-0.007, -0.012), 0.023, 7, Color(0.24, 0.64, 0.28, 1.0))
 	return _make_2d_array_mesh(verts, cols)
 
 func _push_circle(verts: PackedVector2Array, cols: PackedColorArray, ctr: Vector2, rad: float, segs: int, col: Color) -> void:
@@ -237,13 +249,46 @@ func _draw_features(canvas: Node2D) -> void:
 		canvas.draw_polyline(gpts, Color("#1e90d6"), rw, true)
 		canvas.draw_polyline(gpts, Color(0.68, 0.92, 1.0, 0.6), rw * 0.34, true)
 
-	# 3. Montanas sombreadas en centro hexagonal H0 c H1
+	# 2b. Arroyos divisorios entre k0 (pradera) y k1 (bosque): 1/6 de parcela por lado (~0.0833 u total)
+	for st in _chunk_model.get("streams", []):
+		var sa: Array = st["aXY"]
+		var sb: Array = st["bXY"]
+		var ga: Vector2 = _view_mgr.world_to_godot(float(sa[0]), float(sa[1]))
+		var gb: Vector2 = _view_mgr.world_to_godot(float(sb[0]), float(sb[1]))
+		var sw: float = float(st.get("width_world", 0.08333))
+		canvas.draw_line(ga, gb, Color("#bfa574"), sw * 1.25, true)
+		canvas.draw_line(ga, gb, Color("#2998e0"), sw, true)
+		canvas.draw_line(ga, gb, Color(0.75, 0.94, 1.0, 0.65), sw * 0.35, true)
+
+	# 2c. Canteras (k7) con afloramientos de roca
+	for cell_q in _chunk_model.get("kite_cells", []):
+		if String(cell_q.get("biomeId", "")) != "quarry":
+			continue
+		var q_ctr_arr: Array = cell_q["centerXY"]
+		var q_ctr: Vector2 = _view_mgr.world_to_godot(float(q_ctr_arr[0]), float(q_ctr_arr[1]))
+		var q_seed: int = int(cell_q.get("seed", 1))
+		for ri in range(4):
+			var ang_q: float = float(ri) * 1.57 + float(q_seed % 10) * 0.3
+			var off_q := Vector2(cos(ang_q), sin(ang_q)) * (0.12 + float((q_seed + ri * 17) % 10) * 0.015)
+			canvas.draw_circle(q_ctr + off_q, 0.065, Color("#57534e"))
+			canvas.draw_circle(q_ctr + off_q - Vector2(0.012, 0.012), 0.042, Color("#a8a29e"))
+
+	# 3. Montanas en hex_center con crestas radiales (3/4 arista = 3 parcelas, degrade 1/3 parcela por lado)
 	for m in _chunk_model.get("mountains", []):
 		var m_pt: Array = m["pt"]
 		var ctr: Vector2 = _view_mgr.world_to_godot(float(m_pt[0]), float(m_pt[1]))
-		var rad: float = float(m.get("radius", 2.4))
+		var ridge_len: float = float(m.get("ridge_length", 1.29904))
+		var falloff_w: float = float(m.get("falloff_width", 0.08333))
+		var suppressed: Array = m.get("suppressed_sectors", [])
 		var m_seed: int = int(m.get("seed", 1))
-		_draw_procedural_mountain(canvas, ctr, rad * 0.48, m_seed)
+		_draw_procedural_mountain(canvas, ctr, ridge_len, falloff_w, suppressed, m_seed)
+
+	# 3b. Aldeas barbaras abiertas (sin murallas, campamentos alrededor de fogata en vertice interno)
+	for pve in _chunk_model.get("pve_locations", []):
+		if String(pve.get("id", "")) == "barbarian_camp_open":
+			var c_pt: Array = pve["pt"]
+			var camp_ctr: Vector2 = _view_mgr.world_to_godot(float(c_pt[0]), float(c_pt[1]))
+			_draw_barbarian_camp_open(canvas, camp_ctr, int(pve.get("seed", 1)))
 
 	# 4. Micro-grilla 1/16 por cometa en escala de Aldea / Micro (zoom >= 450)
 	if _current_zoom >= 450.0:
@@ -262,40 +307,82 @@ func _draw_features(canvas: Node2D) -> void:
 				canvas.draw_line(p0.lerp(p1, t), p3.lerp(p2, t), gcol, 1.0 * px_inv, true)
 				canvas.draw_line(p0.lerp(p3, t), p1.lerp(p2, t), gcol, 1.0 * px_inv, true)
 
-func _draw_procedural_mountain(canvas: Node2D, ctr: Vector2, r: float, m_seed: int) -> void:
-	# Sombra direccional (luz desde NW -> sombra SE)
-	var shadow_poly := PackedVector2Array([
-		ctr + Vector2(-r * 0.2, -r * 0.85),
-		ctr + Vector2(r * 1.15, r * 0.55),
-		ctr + Vector2(r * 0.25, r * 1.05),
-		ctr + Vector2(-r * 0.55, r * 0.45)
-	])
-	canvas.draw_colored_polygon(shadow_poly, Color(0.06, 0.08, 0.10, 0.32))
+func _draw_procedural_mountain(canvas: Node2D, ctr: Vector2, ridge_len: float, falloff_w: float, suppressed_sectors: Array, m_seed: int) -> void:
+	# 6 direcciones radiales exactas (aristas que unen los 6 kites contiguos en hex_center)
+	var dirs: Array = []
+	for mp in EisensteinGrid.HEX_MIDPOINTS:
+		var xy: Array = EisensteinGrid.eis_to_xy(mp)
+		dirs.append(Vector2(float(xy[0]), -float(xy[1])).normalized())
 
-	# Base rocosa poligonal determinista
-	var base_pts := PackedVector2Array()
-	var n_sides: int = 7
-	for i in range(n_sides):
-		var ang: float = (float(i) / float(n_sides)) * TAU + float(m_seed % 10) * 0.08
-		var jr: float = r * (0.82 + 0.32 * float(((m_seed + i * 37) % 100)) / 100.0)
-		base_pts.append(ctr + Vector2(cos(ang), sin(ang)) * jr)
-	canvas.draw_colored_polygon(base_pts, Color("#6b7280"))
+	# Capas de degrade por cada cresta radial activa (ancho lateral = 1/3 de parcela ~0.0833 u por lado)
+	var bands: Array = [
+		{"w": falloff_w, "len": ridge_len, "col": Color(0.30, 0.34, 0.38, 0.25)},
+		{"w": falloff_w * 0.62, "len": ridge_len * 0.94, "col": Color(0.42, 0.46, 0.50, 0.60)},
+		{"w": falloff_w * 0.30, "len": ridge_len * 0.86, "col": Color(0.56, 0.60, 0.64, 0.92)}
+	]
+	for band in bands:
+		var bw: float = float(band["w"])
+		var bl: float = float(band["len"])
+		var bcol: Color = band["col"]
+		for i in range(6):
+			if suppressed_sectors.has(i):
+				continue
+			var d: Vector2 = dirs[i]
+			var perp := Vector2(-d.y, d.x)
+			var tip: Vector2 = ctr + d * bl
+			var ridge_poly := PackedVector2Array([
+				ctr - perp * bw,
+				tip - perp * (bw * 0.14),
+				tip,
+				tip + perp * (bw * 0.14),
+				ctr + perp * bw
+			])
+			canvas.draw_colored_polygon(ridge_poly, bcol)
 
-	# Vertiente iluminada (NW) y sombra (SE)
-	var peak: Vector2 = ctr + Vector2(0.0, -r * 0.35)
-	var light_face := PackedVector2Array([peak, base_pts[3], base_pts[4], base_pts[5]])
-	canvas.draw_colored_polygon(light_face, Color("#9ca3af"))
-	var dark_face := PackedVector2Array([peak, base_pts[0], base_pts[1], base_pts[2]])
-	canvas.draw_colored_polygon(dark_face, Color("#4b5563"))
+	# Vertientes iluminadas (NW) y sombra (SE) por cresta activa + linea de cumbre
+	var light_dir := Vector2(-0.707, -0.707)
+	for i in range(6):
+		if suppressed_sectors.has(i):
+			continue
+		var d: Vector2 = dirs[i]
+		var perp := Vector2(-d.y, d.x)
+		var tip: Vector2 = ctr + d * (ridge_len * 0.84)
+		var side_light: bool = (perp.dot(light_dir) > 0.0)
+		var lit_col := Color("#9ca3af") if side_light else Color("#4b5563")
+		var dark_col := Color("#4b5563") if side_light else Color("#9ca3af")
+		canvas.draw_colored_polygon(PackedVector2Array([ctr, tip, ctr + perp * (falloff_w * 0.28)]), lit_col)
+		canvas.draw_colored_polygon(PackedVector2Array([ctr, ctr - perp * (falloff_w * 0.28), tip]), dark_col)
+		canvas.draw_line(ctr, ctr + d * (ridge_len * 0.58), Color("#e2e8f0"), 0.014, true)
 
-	# Cumbre nevada
-	var snow := PackedVector2Array([
-		peak,
-		peak + Vector2(-r * 0.28, r * 0.26),
-		peak + Vector2(-r * 0.05, r * 0.18),
-		peak + Vector2(r * 0.24, r * 0.28)
-	])
-	canvas.draw_colored_polygon(snow, Color("#f1f5f9"))
+	# Pico central nevado en hex_center
+	var peak_r: float = falloff_w * 1.45
+	var snow_pts := PackedVector2Array()
+	for i in range(6):
+		var d_s: Vector2 = dirs[i]
+		var r_s: float = peak_r * 0.35 if suppressed_sectors.has(i) else peak_r * (0.95 if i % 2 == 0 else 0.72)
+		snow_pts.append(ctr + d_s * r_s)
+	canvas.draw_colored_polygon(snow_pts, Color("#f1f5f9"))
+
+func _draw_barbarian_camp_open(canvas: Node2D, ctr: Vector2, c_seed: int) -> void:
+	# Fogata central (ceniza + fuego)
+	canvas.draw_circle(ctr, 0.036, Color(0.18, 0.14, 0.12, 0.85))
+	canvas.draw_circle(ctr, 0.022, Color("#f97316"))
+	canvas.draw_circle(ctr, 0.011, Color("#fef08a"))
+	# 5 carpas/chozas alrededor de la fogata (sin murallas)
+	var tent_count: int = 5
+	for i in range(tent_count):
+		var ang: float = (float(i) / float(tent_count)) * TAU + float(c_seed % 10) * 0.2
+		var dist: float = 0.095 + float((c_seed + i * 19) % 10) * 0.004
+		var t_pos: Vector2 = ctr + Vector2(cos(ang), sin(ang)) * dist
+		var dir_out := Vector2(cos(ang), sin(ang))
+		var perp := Vector2(-dir_out.y, dir_out.x)
+		var tri := PackedVector2Array([
+			t_pos + dir_out * 0.032,
+			t_pos - dir_out * 0.022 + perp * 0.026,
+			t_pos - dir_out * 0.022 - perp * 0.026
+		])
+		canvas.draw_colored_polygon(tri, Color("#9a5c28"))
+		canvas.draw_line(t_pos - dir_out * 0.01, t_pos + dir_out * 0.028, Color("#fde68a"), 0.008, true)
 
 func _draw_walls(canvas: Node2D) -> void:
 	if _chunk_model.is_empty() or _view_mgr == null:

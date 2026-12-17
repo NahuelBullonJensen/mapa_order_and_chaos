@@ -71,8 +71,29 @@ func _init_scene_nodes() -> void:
 	styles_root.add_child(land)
 	styles_by_id["landscape_2d_simple"] = land
 
+	var land_real_script: GDScript = load("res://src/styles/landscape_2d_realistic/landscape_2d_realistic_adapter.gd")
+	var land_real: StyleAdapter = land_real_script.new()
+	land_real.name = "StyleLandscape2DRealistic"
+	land_real.visible = false
+	styles_root.add_child(land_real)
+	styles_by_id["landscape_2d_realistic"] = land_real
+
 	active_tactical_adapter = tac
-	active_landscape_adapter = land
+	active_landscape_adapter = land_real
+	land.visible = false
+
+func set_landscape_style(style_key: String) -> void:
+	if not styles_by_id.has(style_key):
+		return
+	var next_ad: StyleAdapter = styles_by_id[style_key]
+	if next_ad == active_landscape_adapter:
+		return
+	if active_landscape_adapter != null:
+		active_landscape_adapter.visible = false
+	active_landscape_adapter = next_ad
+	if not current_chunk_model.is_empty():
+		active_landscape_adapter.sync_chunk(current_chunk_model, current_bundle, view_mgr, view_mgr.zoom_scale)
+	_apply_view_blend()
 
 func _get_viewport_size_safe() -> Vector2:
 	var vp: Viewport = get_viewport()
@@ -273,11 +294,17 @@ func _build_hud() -> void:
 	row_cp.add_child(st_lbl)
 
 	_opt_landscape_style = OptionButton.new()
-	_opt_landscape_style.add_item("2D Simple Procedural (activo)", 0)
-	_opt_landscape_style.add_item("2D Realista (slot futuro)", 1)
+	_opt_landscape_style.add_item("2D Simple Procedural", 0)
+	_opt_landscape_style.add_item("2D Realista (PBR Procedural)", 1)
 	_opt_landscape_style.add_item("3D Cercano (slot futuro)", 2)
-	_opt_landscape_style.set_item_disabled(1, true)
 	_opt_landscape_style.set_item_disabled(2, true)
+	_opt_landscape_style.select(1)
+	_opt_landscape_style.item_selected.connect(func(idx: int) -> void:
+		if idx == 0:
+			set_landscape_style("landscape_2d_simple")
+		elif idx == 1:
+			set_landscape_style("landscape_2d_realistic")
+	)
 	row_cp.add_child(_opt_landscape_style)
 
 func _add_labeled_input(parent: HBoxContainer, caption: String, initial_txt: String, width_px: float) -> LineEdit:

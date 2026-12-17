@@ -45,9 +45,13 @@ func _initialize() -> void:
 	_assert(int(biome_counts.get("sea_worm", 0)) > 100, "Debe clasificar Mar en el Gusano A")
 	_assert(int(biome_counts.get("meadow", 0)) >= 10, "Debe clasificar Pradera k0")
 	_assert(int(biome_counts.get("forest", 0)) >= 10, "Debe clasificar Bosque k1")
+	_assert(int(biome_counts.get("quarry", 0)) >= 10, "Debe clasificar Cantera k7 en H0 c H1")
+	_assert(int(biome_counts.get("dense_forest", 0)) >= 50, "Debe clasificar Bosque denso en resto de kites H0 c H1")
 	_assert(int(biome_counts.get("meadow_default", 0)) > 200, "Kites libres deben quedar como meadow_default")
 	_assert((chunk["mountains"] as Array).size() >= 10, "Debe extraer centros de montana")
 	_assert((chunk["rivers"] as Array).size() >= 5, "Debe generar rios procedurales deterministas")
+	_assert((chunk["streams"] as Array).size() >= 10, "Debe generar arroyos divisorios k0-k1")
+	_assert((chunk["pve_locations"] as Array).size() >= 10, "Debe ubicar aldeas barbaras abiertas en vertices internos")
 
 	var wall_counts: Dictionary = {}
 	var seen_edges: Dictionary = {}
@@ -91,6 +95,10 @@ func _initialize() -> void:
 	main_node.view_mgr.zoom_scale = 180.0
 	main_node.update_world(false)
 	_assert(main_node.active_tactical_adapter.visible == false and main_node.active_landscape_adapter.visible == true, "Zoom 180 muestra paisaje procedural")
+	_assert(main_node.active_landscape_adapter.style_id == "landscape_2d_realistic", "Paisaje 2D Realista debe estar activo por defecto")
+	main_node.set_landscape_style("landscape_2d_simple")
+	_assert(main_node.active_landscape_adapter.style_id == "landscape_2d_simple" and main_node.active_landscape_adapter.visible == true, "Cambio en vivo a 2D Simple")
+	main_node.set_landscape_style("landscape_2d_realistic")
 
 	main_node.jump_to_axial(120, -85, 2200.0)
 	_assert(int(main_node.current_bundle["rootLevel"]) >= 6 and (main_node.current_bundle["hats"] as Array).size() > 0, "Salto remoto en Godot debe hacer streaming")

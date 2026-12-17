@@ -31,6 +31,8 @@ static func build_from_bundle(bundle: Dictionary, catalog: CatalogRegistry) -> D
 			kite_biome_override[wk_key] = "meadow"
 		elif rid_k == "r_forest_adj2":
 			kite_biome_override[wk_key] = "forest"
+		elif rid_k == "r_quarry_k7":
+			kite_biome_override[wk_key] = "quarry"
 
 	var hat_settlement: Dictionary = {}
 	for hd in ev.get("hatDraws", []):
@@ -53,12 +55,73 @@ static func build_from_bundle(bundle: Dictionary, catalog: CatalogRegistry) -> D
 	var kite_cells: Array = []
 	var kite_cell_by_key: Dictionary = {}
 	var sea_points: Array = []
+	var streams: Array = []
+	var pve_locations: Array = []
+	var suppressed_mountain_ridges: Dictionary = {} # coreHexKey -> Array of HEX_MIDPOINTS indices
 	var default_biome: String = catalog.default_biome_id
+	var boundary_segs_all: Array = HTPFInfinite.get_hat_boundary_segments()
 
 	for h in hats:
 		var is_sea: bool = worm_xf_keys.has(h["xfKey"])
 		var sett: Dictionary = hat_settlement.get(h["xfKey"], {})
 		var sett_id: String = String(sett.get("wall_id", ""))
+		var h_kinds: Array = h.get("kinds", [])
+		var is_player_h0_h1: bool = (h_kinds.size() >= 2 and String(h_kinds[0]) == "H" and String(h_kinds[1]) == "H" and int(h["hatIdx"]) == 3 and bool(h["isReflected"]))
+
+		if is_player_h0_h1 and not is_sea:
+			# Arroyo divisorio entre k0 (pradera) y k1 (bosque)
+			var wk0: Array = h["worldKites"][0]
+			var wk1: Array = h["worldKites"][1]
+			var vs0: Array = EisensteinGrid.kite_vertices_eis(int(wk0[0]), int(wk0[1]), int(wk0[2]))
+			for e in range(4):
+				var nb0: Array = EisensteinGrid.kite_neighbor(int(wk0[0]), int(wk0[1]), int(wk0[2]), e)
+				if int(nb0[0]) == int(wk1[0]) and int(nb0[1]) == int(wk1[1]) and int(nb0[2]) == int(wk1[2]):
+					var va_eis: Array = vs0[e]
+					var vb_eis: Array = vs0[(e + 1) % 4]
+					streams.append({
+						"aXY": EisensteinGrid.eis_to_xy(va_eis),
+						"bXY": EisensteinGrid.eis_to_xy(vb_eis),
+						"width_world": 0.08333
+					})
+					var ch_eis: Array = h.get("coreHex", wk0)
+					var ch_key: String = "%d,%d" % [int(ch_eis[0]), int(ch_eis[1])]
+					var other_eis: Array = vb_eis if (int(va_eis[0]) == int(ch_eis[0]) and int(va_eis[1]) == int(ch_eis[1])) else va_eis
+					var dm0: int = int(other_eis[0]) - int(ch_eis[0])
+					var dm1: int = int(other_eis[1]) - int(ch_eis[1])
+					for mp_i in range(6):
+						var mp: Array = EisensteinGrid.HEX_MIDPOINTS[mp_i]
+						if int(mp[0]) == dm0 and int(mp[1]) == dm1:
+							var arr_s: Array = suppressed_mountain_ridges.get(ch_key, [])
+							if not arr_s.has(mp_i):
+								arr_s.append(mp_i)
+							suppressed_mountain_ridges[ch_key] = arr_s
+							break
+					break
+
+			# Unico vertice interno de la tesela (no toca ninguna otra tesela) -> aldea barbara sin murallas con fogata
+			var bvert_keys: Dictionary = {}
+			var h_xf_local: Dictionary = h["xf"]
+			for bseg in boundary_segs_all:
+				var ba: Array = EisensteinGrid.apply_transform(h_xf_local, bseg["aEis"])
+				var bb: Array = EisensteinGrid.apply_transform(h_xf_local, bseg["bEis"])
+				bvert_keys["%d,%d" % [int(ba[0]), int(ba[1])]] = true
+				bvert_keys["%d,%d" % [int(bb[0]), int(bb[1])]] = true
+			var seen_int_v: Dictionary = {}
+			for k_v in range(8):
+				var wkv: Array = h["worldKites"][k_v]
+				var v_list: Array = EisensteinGrid.kite_vertices_eis(int(wkv[0]), int(wkv[1]), int(wkv[2]))
+				for vp in v_list:
+					var vk_str: String = "%d,%d" % [int(vp[0]), int(vp[1])]
+					if not bvert_keys.has(vk_str) and not seen_int_v.has(vk_str):
+						seen_int_v[vk_str] = true
+						pve_locations.append({
+							"id": "barbarian_camp_open",
+							"pt": EisensteinGrid.eis_to_xy(vp),
+							"eis": vp,
+							"hatXfKey": h["xfKey"],
+							"seed": hash_eis(int(vp[0]), int(vp[1]), 77)
+						})
+
 		for k in range(8):
 			var wk: Array = h["worldKites"][k]
 			var ca: int = int(wk[0])
@@ -74,6 +137,11 @@ static func build_from_bundle(bundle: Dictionary, catalog: CatalogRegistry) -> D
 				sea_points.append(ctr_xy)
 			elif kite_biome_override.has(wk_key):
 				biome_id = String(kite_biome_override[wk_key])
+			elif is_player_h0_h1:
+				if k == 7:
+					biome_id = "quarry"
+				elif k >= 2:
+					biome_id = "dense_forest"
 
 			var seed_val: int = hash_eis(ca, cb, sec)
 			var cell: Dictionary = {
@@ -96,19 +164,24 @@ static func build_from_bundle(bundle: Dictionary, catalog: CatalogRegistry) -> D
 	# 3. Extraer montanas desde `vertexDraws` de r_mountain_center
 	var mountains: Array = []
 	var mountain_vertex_keys: Dictionary = {}
+	var radial_len_world: float = 0.75 * sqrt(3.0) # 3/4 de la arista radial del kite = 3 aristas de parcela (~1.299 u)
 	for vd in ev.get("vertexDraws", []):
 		if String(vd.get("ruleId", "")) == "r_mountain_center":
 			var pt: Array = vd["pt"]
 			var eis: Array = vd.get("eis", [0, 0])
 			var m_seed: int = hash_eis(int(eis[0]), int(eis[1]), 99)
+			var m_key: String = "%d,%d" % [int(eis[0]), int(eis[1])]
 			mountains.append({
 				"pt": pt,
 				"eis": eis,
 				"seed": m_seed,
-				"radius": 2.35 + hash_float01(int(eis[0]), int(eis[1]), 5) * 0.45,
+				"ridge_length": radial_len_world,
+				"falloff_width": 0.08333,
+				"suppressed_sectors": suppressed_mountain_ridges.get(m_key, []),
+				"radius": radial_len_world,
 				"elevation": 0.75 + hash_float01(int(eis[0]), int(eis[1]), 11) * 0.25
 			})
-			mountain_vertex_keys["%d,%d" % [int(eis[0]), int(eis[1])]] = true
+			mountain_vertex_keys[m_key] = true
 
 	# 4. Extraer segmentos de muralla en el perimetro externo resueltos por capa (sin duplicados)
 	var winning_edges: Dictionary = {}
@@ -208,12 +281,13 @@ static func build_from_bundle(bundle: Dictionary, catalog: CatalogRegistry) -> D
 		"kite_cell_by_key": kite_cell_by_key,
 		"mountains": mountains,
 		"rivers": rivers,
+		"streams": streams,
 		"wall_segments": wall_segments,
 		"wall_corners": wall_corners,
 		"buildings": [],
 		"units": [],
 		"events": [],
-		"pve_locations": []
+		"pve_locations": pve_locations
 	}
 
 static func _generate_procedural_rivers(mountains: Array, sea_points: Array, loaded_bounds: Dictionary) -> Array:
@@ -241,8 +315,8 @@ static func _generate_procedural_rivers(mountains: Array, sea_points: Array, loa
 				dir_x = dx_s / dl
 				dir_y = dy_s / dl
 
-		# Iniciar fuera del pico central para que brote desde la falda
-		var raw_pts: Array = [[sx + dir_x * 1.4, sy + dir_y * 1.4]]
+		# Iniciar justo al pie de la cresta radial (0.36 u) para que brote desde la falda
+		var raw_pts: Array = [[sx + dir_x * 0.36, sy + dir_y * 0.36]]
 		var cur_x: float = float(raw_pts[0][0])
 		var cur_y: float = float(raw_pts[0][1])
 		var perp_x: float = -dir_y

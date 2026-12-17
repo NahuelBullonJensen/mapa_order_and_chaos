@@ -26,11 +26,11 @@
     },
     {
       "id": "landscape_2d_realistic",
-      "name": "Paisaje 2D Realista (Futuro Pack)",
-      "kind": "2d_textured_stub",
+      "name": "Paisaje 2D Realista (PBR Procedural)",
+      "kind": "2d_procedural_pbr",
       "supported_views": ["V2_landscape", "V3_village", "V4_micro"],
-      "stub": true,
-      "description": "Espacio reservado para texturas PBR/2D, mapas normales e iluminación direccional reutilizando el mismo dominio."
+      "stub": false,
+      "description": "Shaders PBR 2D con normales analíticas, batimetría/cáusticas en agua, árboles multi-capa y relieve de montañas."
     },
     {
       "id": "village_3d",
